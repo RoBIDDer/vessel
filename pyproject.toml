@@ -1,0 +1,26 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "vessel"
+version = "0.12.0"
+description = "An offline-first, pluggable LLM bot runtime"
+readme = "README.md"
+license = "AGPL-3.0-or-later"
+license-files = ["LICENSE"]
+authors = [{name = "RoBIDDer"}]
+requires-python = ">=3.12"
+dependencies = ["PyYAML>=6.0,<7", "tzdata", "chatxdk==0.7.13"]
+
+[project.optional-dependencies]
+dev = ["pytest>=8,<10"]
+
+[tool.setuptools.packages.find]
+include = ["vessel*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "--strict-markers"
+filterwarnings = ["error::pytest.PytestUnhandledThreadExceptionWarning"]
+

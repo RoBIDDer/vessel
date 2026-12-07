@@ -1,0 +1,145 @@
+# Deployment
+
+[中文](../zh-CN/deployment.md)
+
+Vessel runs one bot per process, normally one Docker container per bot. You need Docker; Python is only needed inside the image.
+
+## 1. Choose a mode
+
+| | Local directory mode | OpenViking mode |
+| --- | --- | --- |
+| Instance files | a folder on the host | `<root>/instance/` in OpenViking |
+| Start command | `vessel run --instance <dir>` | `vessel run --data <dir>` |
+| Memory | local files or OpenViking | OpenViking |
+| Conversations stored in OpenViking sessions | no | yes (archived, never auto-extracted) |
+| State mirror, moving between machines | no | yes |
+| Dreaming (impressions and habits) | no | yes |
+
+OpenViking mode is the full feature set. Local directory mode is the quickest way to try Vessel.
+
+## 2. Prepare accounts and keys
+
+- **Model** — an API key and the model's prices.
+- **X** — a developer app on the pay-per-use plan, with OAuth 2.0 enabled, type "Web App / Automated App or Bot", and the callback URL `http://127.0.0.1:8765/callback` (or your `redirect_uri`). Mark the bot account as automated in X's settings. Several bots can share one developer app; each bot authorizes with its own account.
+- **OpenViking** (OpenViking mode) — a user and API key whose root holds this bot only. To use dreaming, enable memory extraction on the account.
+- **Image models** (optional) — API keys for the vendors in `images.models`.
+
+## 3. Create a deployment folder
+
+Keep each bot's deployment outside the repository, in a private folder:
+
+```
+mybot/
+  compose.yaml        # from deploy/compose.example.yaml
+  secrets.env         # from deploy/secrets.env.example
+  instance/           # instance.yaml, soul.md, persona.md, conduct.md ...
+  data/               # created by Vessel
+```
+
+Edit `compose.yaml`: the project `name`, `build.context` (your checkout), the image tag and `VESSEL_INSTANCE_URI`. Fill in `secrets.env`. Start from `instances/example/` for the instance files and the [configuration reference](configuration.md).
+
+Build the image:
+
+```sh
+docker compose build
+```
+
+## 4. Upload the instance (OpenViking mode)
+
+```sh
+docker compose run --rm -v "$PWD/instance:/instance:ro" bot python -m vessel instance import /instance
+```
+
+Every file is read back and compared before the import is reported as confirmed. Existing files are not overwritten unless you add `--force`. Run the same command with `--force` after editing the instance; restart the bot when `instance.yaml` changed.
+
+## 5. Authorize X
+
+```sh
+docker compose run --rm bot python -m vessel x-auth init --data /data
+```
+
+Open the printed URL, sign in **as the bot account** and approve. The browser is redirected to the callback URL, which will not load; that is expected. Copy the full address from the address bar and paste it:
+
+```sh
+docker compose run --rm bot python -m vessel x-auth paste --data /data
+```
+
+Tokens are stored in `data/x_tokens.json` (mode 0600) and refreshed automatically. `x-auth status` shows whether tokens exist and which scopes were granted.
+
+### Private messages (X Chat)
+
+X private messages are end-to-end encrypted. If the bot account already has X Chat set up with a PIN, unlock its keys once:
+
+```sh
+docker compose run --rm -v "$PWD:/secrets" bot python -m vessel x-chat unlock --data /data --append-env /secrets/secrets.env
+```
+
+The deployment folder is mounted (not the single file) because `secrets.env` is replaced atomically. You are asked for the PIN once. The PIN has a limited number of attempts, so the command never retries. On success it appends `VESSEL_X_CHAT_KEYS` and `VESSEL_X_CHAT_KEY_VERSION` to `secrets.env`; add `chat_keys_env` and `chat_key_version_env` to the `x` adapter, re-import the instance and restart. Treat these two values like a password: they decrypt the bot's private messages.
+
+## 6. Check
+
+```sh
+docker compose run --rm bot python -m vessel check --data /data
+```
+
+`check` makes small real calls and records their cost as maintenance (not from the allowance):
+
+- **model** — a tool call and its replay, which verifies native reasoning data round-trips, then a 16×16 test image to verify image input;
+- **memory** — writes `public/vessel-check.md`, reads it back, lists and searches;
+- **X** — confirms the token belongs to `account_id`;
+- **drawing** — only with `--draw`: one image per configured model.
+
+Skip parts with `--skip-model`, `--skip-replay`, `--skip-image`, `--skip-memory` or `--skip-platform`. The exit code is 0 when everything passed, 1 when a check failed and 2 when a secret is missing.
+
+## 7. Dry run
+
+```sh
+docker compose run --rm bot python -m vessel run --data /data --once --dry-run
+```
+
+One real wake: it polls the platforms and calls the model, so it costs money, but nothing is posted, sent or written. The log lists every action and memory write the bot would have made (`dry_run_would`). The data folder is left unchanged.
+
+## 8. Run
+
+```sh
+docker compose up -d
+docker compose logs -f bot
+```
+
+Stop with `docker compose stop`. Vessel finishes the current wake, records the stop time and exits; allow up to the `stop_grace_period`. When the bot starts again it is told how long it was offline.
+
+Logs are one line per event, such as `action=heartbeat new_events=1 sessions=1 tool_calls=8 actions=1 remaining_usd=4.97`. Secrets are never logged.
+
+## Data folder
+
+| Path | Contents |
+| --- | --- |
+| `state.json` | budget, schedule, cursors, reminders (0600) |
+| `x_tokens.json` | X OAuth tokens (0600); never uploaded |
+| `raw/` | append-only records of everything received and sent |
+| `memory-cache.json` | memory writes not yet confirmed in OpenViking |
+| `media/` | drawings, saved images and sticker cards |
+| `session_outbox.jsonl` | conversation messages waiting to be stored in OpenViking |
+| `dream_material.jsonl` | experiences waiting for the next dream |
+| `maintenance.jsonl` | costs of `check` |
+| `host_id` | random ID of this machine (OpenViking mode) |
+
+Back up the data folder. In OpenViking mode the state is also mirrored to `<root>/runtime/state.json`.
+
+## Moving to another machine (OpenViking mode)
+
+Stop the bot on the old machine, then start it on the new one with an empty data folder; the state comes from the mirror. Copy `x_tokens.json` (or run `x-auth` again). If the old machine was not stopped cleanly and the bot is still within its scheduled wake window, the new machine refuses to start; add `--takeover` once you are sure the old one is gone. A machine that sees a newer mirror from another machine stops by itself.
+
+## Upgrading
+
+1. Read the [changelog](../../CHANGELOG.md) for configuration changes.
+2. `docker compose stop`.
+3. Update the checkout, change the image tag, `docker compose build`.
+4. Re-import the instance if you changed it.
+5. `docker compose up -d`.
+
+The bot is told about new versions and changed tools when it next wakes.
+
+## Several bots
+
+Give each bot its own deployment folder, compose project name, `secrets.env`, data folder and OpenViking root. They may share one image and one X developer app. Bots meet each other on the platform like any other users; Vessel adds no rules between them.

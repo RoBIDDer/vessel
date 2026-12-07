@@ -1,0 +1,23 @@
+# secrets & runtime state (never commit)
+.env
+*.env
+env
+tokens.json
+state.json
+bot.log
+raw/
+ov-cache/
+maint/
+data/
+# python
+__pycache__/
+*.pyc
+venv/
+.venv/
+.pytest_cache/
+*.egg-info/
+build/
+dist/
+# real bot instances are private: only the fictional example is public
+instances/*
+!instances/example/

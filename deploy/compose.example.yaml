@@ -1,0 +1,32 @@
+# Example deployment of one bot with Docker Compose.
+#
+# Copy this file and secrets.env.example into a private folder outside the
+# repository (one folder per bot), rename them to compose.yaml and secrets.env,
+# then edit the values marked below. See docs/en/deployment.md.
+
+name: vessel-example            # change per bot; must be unique on this machine
+
+services:
+  bot:
+    build:
+      context: /path/to/Vessel  # your checkout of this repository
+    image: vessel:0.12.0        # tag with the version you built
+    command: ["python", "-m", "vessel", "run", "--data", "/data"]
+    env_file: ./secrets.env
+    environment:
+      # OpenViking mode: the instance lives under this root in OpenViking.
+      # It must end with "/" and should be under resources/, not memories/.
+      VESSEL_INSTANCE_URI: viking://user/example/resources/
+      TZ: UTC
+    volumes:
+      - ./data:/data            # state, tokens, local records and caches
+    restart: unless-stopped
+    # Give the bot time to finish the current wake when stopping.
+    stop_grace_period: 3m
+
+# Local directory mode (no OpenViking for the instance itself) instead:
+#   command: ["python", "-m", "vessel", "run", "--instance", "/instance", "--data", "/data"]
+#   volumes:
+#     - ./instance:/instance:ro
+#     - ./data:/data
+# and remove VESSEL_INSTANCE_URI.

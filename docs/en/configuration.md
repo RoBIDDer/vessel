@@ -1,0 +1,231 @@
+# Configuration reference
+
+[中文](../zh-CN/configuration.md)
+
+A bot is one **instance**: a folder (or an OpenViking directory) holding `instance.yaml` and a few Markdown documents. This page describes every key. Unknown keys are rejected, so a typo stops the bot at startup instead of being silently ignored.
+
+Secrets never appear in the configuration. Keys ending in `_env` name an environment variable; the value is read from the environment at startup.
+
+## Instance files
+
+| File | Required | Purpose |
+| --- | --- | --- |
+| `instance.yaml` | yes | Everything on this page. Read once at startup; restart to apply changes. |
+| `soul.md` | no | Who the bot is at its core. Only you edit it; the bot can read but never change it. First in the system prompt. |
+| `milestones.md` | no | Fixed important events you want always in the prompt. Placed after the soul when not empty. |
+| `persona.md` | no | Your starting description of the bot's personality. The bot's own `public/persona_growth.md` is appended after it. |
+| `conduct.md` | no | Your starting rules of conduct. The bot's own `public/conduct.md` is appended after it. |
+| `updates.md` | no | Maintainer notes. Each `## <date> <title>` entry is shown to the bot once, under `## Back online`. |
+
+The Markdown documents are re-read before every wake, so edits take effect without a restart. In OpenViking mode they live under `<root>/instance/` and are uploaded with `vessel instance import`.
+
+## Top level
+
+```yaml
+name: example                 # required; used in logs and session names
+timezone: Asia/Shanghai       # required; IANA name. "Today" and "this month" use it.
+owner:                        # required; may be empty: owner: {}
+  x: "1000001"                # platform -> quoted numeric account ID
+owner_name: Alex              # optional; display name for the owner
+self_documents:               # optional; section titles in the system prompt
+  milestones: Milestones
+  persona: Persona
+  conduct: Conduct
+provider: {...}               # required; see below
+memory: {...}                 # required
+adapters: {...}               # required; may be empty: adapters: {}
+budget:
+  usd_per_month: 5            # required
+heartbeat: {}                 # required; may be empty to use defaults
+backoff: {}                   # optional
+guards: []                    # required; must be an empty list
+data_dir: data                # optional; local directory mode only
+dream: {...}                  # optional
+images: {...}                 # optional
+```
+
+- **owner** — the owner is recognised only by numeric ID. Their messages are marked `(owner: Alex)` (or `(owner)` without a name) everywhere the bot sees an author. The owner's private conversations are handled first and also see the `private/` memory folder.
+- **data_dir** — relative paths are resolved against the instance folder. `--data` on the command line overrides it, and OpenViking mode always requires `--data`.
+- **guards** — reserved for optional outbound checks. Must be `[]`.
+
+## provider
+
+The chat model.
+
+```yaml
+provider:
+  vendor: anthropic                  # required
+  protocol: anthropic_messages       # optional; chosen from vendor when omitted
+  base_url: https://api.example.invalid/v1
+  model: example-model
+  api_key_env: MODEL_API_KEY
+  prices: {in_per_mtok: 3, out_per_mtok: 15, cached_per_mtok: 0.3, cache_write_per_mtok: 3.75}
+  max_tokens: 2048                   # default 1024
+  timeout_seconds: 60                # default 60
+```
+
+| `vendor` | Default `protocol` |
+| --- | --- |
+| `openai` | `openai_responses` |
+| `xai` | `openai_responses` |
+| `anthropic` | `anthropic_messages` |
+| `google` | `gemini` |
+| anything else (for example `deepseek`) | `openai_chat` |
+
+- Vessel uses a vendor's native protocol where one exists and falls back to the OpenAI-compatible chat format otherwise. Set `protocol` to force one of the four.
+- Calls are stateless: the whole conversation is sent each time and nothing is stored at the vendor. Native reasoning data (encrypted reasoning items, thinking signatures, `reasoning_content`) is passed back unchanged within a session.
+- `base_url` must be `https://`, or `http://` for `localhost`, `127.0.0.1`, `::1` and `host.docker.internal` (local model servers).
+- `prices` are US dollars per million tokens. `cached_per_mtok` and `cache_write_per_mtok` default to `in_per_mtok`. When the vendor reports the actual cost in its response, that amount is used instead.
+- `max_tokens` is the output limit per call. Before each call the full cost of that many output tokens is reserved from the budget. Some reasoning models do not count reasoning tokens against the limit; the real cost is still recorded.
+- The bot sees images (incoming pictures, its own drawings), so choose a model that accepts image input.
+
+## memory
+
+**Local directory mode** (`vessel run --instance <dir>`):
+
+```yaml
+memory:
+  kind: local                        # files under <data_dir>/memory
+```
+
+```yaml
+memory:
+  kind: openviking
+  url: https://ov.example.invalid
+  root_uri: viking://user/example/resources/
+  api_key_env: OV_API_KEY
+  timeout_seconds: 30                # default 30
+```
+
+**OpenViking mode** (`vessel run --data <dir>` without `--instance`): the connection comes from `VESSEL_OV_URL`, `VESSEL_OV_API_KEY` and `VESSEL_INSTANCE_URI`, and `instance.yaml` may only say:
+
+```yaml
+memory:
+  kind: openviking                   # optional
+  timeout_seconds: 30                # optional
+```
+
+Put the root under `resources/`, not `memories/`: OpenViking appends metadata to files under `memories/`, so Vessel's write-then-read-back confirmation would fail.
+
+## adapters
+
+Platforms the bot lives on. Currently `x` (the X API, pay-per-use).
+
+```yaml
+adapters:
+  x:
+    kind: x                           # required
+    account_id: "1000002"             # required; the bot's own numeric ID, quoted
+    client_id_env: X_CLIENT_ID        # required
+    client_secret_env: X_CLIENT_SECRET  # required
+    enabled: true                     # default true
+    redirect_uri: http://127.0.0.1:8765/callback   # default; register it in your X app
+    poll: {mention_page_size: 20}
+    prices: {post_create: 0.015}      # override individual prices
+    target_stop_hours: 24             # default 24
+    timeout_seconds: 30               # default 30
+    chat_keys_env: VESSEL_X_CHAT_KEYS              # optional; both or neither
+    chat_key_version_env: VESSEL_X_CHAT_KEY_VERSION
+```
+
+- The adapter name must be `x`. `base_url` (default `https://api.x.com`) and `authorize_url` exist for testing.
+- **poll** — `mention_page_size` 5–100. Mentions are read page by page until the last one already seen. Private messages are not read in the poll at all (see How it works).
+- **target_stop_hours** — when X refuses an action because of one target (blocked, deleted, not visible), Vessel stops acting on that target for this many hours.
+- **chat_keys_env / chat_key_version_env** — enable encrypted private messages (X Chat). Fill them with `vessel x-chat unlock`; see the deployment guide.
+- **prices** — US dollars, used to record X spending in `platform_spend`; it is outside the allowance. Defaults:
+
+| Key | Default | Used for |
+| --- | --- | --- |
+| `mention_read` | 0.005 | each mention read while polling |
+| `post_read` | 0.005 | each post returned by timeline or search |
+| `user_read` | 0.010 | account lookup in `vessel check` |
+| `post_create` | 0.015 | a post or reply |
+| `post_create_link` | 0.200 | a post containing a link |
+| `repost` | 0.015 | a repost |
+| `media_upload` | 0.015 | each uploaded image |
+| `chat_event_read` | 0.010 | each X Chat event read |
+| `chat_send` | 0.015 | each X Chat message sent |
+| `image_lookup_post` | 0.010 | looking up a post to view its image |
+| `chat_media_download` | 0 | downloading an image from a private message |
+| `dm_event_read`, `dm_create`, `like` | | kept for compatibility; not used by current tools |
+
+Check X's current pricing and adjust; the defaults are conservative estimates.
+
+## budget
+
+```yaml
+budget:
+  usd_per_month: 5
+```
+
+One monthly ceiling, in the instance time zone, covering model calls (conversation and thinking) and drawing. X API calls are not part of it: they are recorded in `state.json` under `platform_spend` and the bot does not see them. The bot sees the ledger (total, spent by category, today, remaining per day) and decides how to spend. When the money runs out, the bot stops completely until the first day of the next month. Maintenance costs (`vessel check`, dreaming) are recorded separately and do not count against the allowance.
+
+## heartbeat
+
+```yaml
+heartbeat:
+  minutes: 10                # default interval when the bot has no plan
+  jitter: 0.1                # 0–1; the default interval varies by ±10 %
+  max_sleep_minutes: 1440    # 1–1440; longest sleep the bot may choose
+  settlement_time: "04:30"   # local time after which memory summaries are due
+  seen_retention_days: 14    # how long processed event IDs are kept for de-duplication
+```
+
+The bot normally schedules its own next wake with the `next_wake` tool. The default interval applies only when it has made no plan or the last main session did not finish normally. There is no limit on tool calls, actions or conversations per wake; only the monthly budget is a hard limit.
+
+## backoff
+
+```yaml
+backoff:
+  unknown_window_minutes: 30
+  unknown_pause_minutes: 30
+```
+
+Platform errors pause the bot automatically: rate limits until the reset time, payment errors for a fixed time, target-specific refusals only for that target. An unrecognised error that repeats within `unknown_window_minutes` pauses all platform calls for `unknown_pause_minutes`.
+
+## dream
+
+Sleep-time processing that gives the bot impressions of people and habits. Requires OpenViking mode, and the OpenViking account must have memory extraction enabled.
+
+```yaml
+dream:
+  enabled: true                       # default false
+  deep_sleep_minutes: 180             # dream after a planned sleep at least this long
+  max_gap_hours: 24                   # or when this long has passed since the last dream
+  impression_prices: {in_per_mtok: 1.25, out_per_mtok: 2.5, embedding_per_mtok: 0.01}
+  estimate_per_commit_usd: 0.02       # fallback cost per person when usage is unknown
+  task_wait_seconds: 120              # how long to wait for OpenViking's extraction
+  material_limit: 30000               # characters of experience per dream
+  max_tokens: 8192                    # output limit of the habit-dreaming call
+```
+
+- **impression_prices** — prices of the models your OpenViking server uses for extraction and embedding, so the maintenance ledger shows real costs. Zero when omitted.
+- Dreaming is a maintenance cost and has no ceiling.
+
+## images
+
+Image models the bot may draw with, and named reference images.
+
+```yaml
+images:
+  models:
+    sketch:                            # name: 1–40 lowercase letters, digits, hyphens
+      vendor: xai
+      protocol: xai_images             # xai_images | openai_images | gemini_images
+      base_url: https://images.example.invalid/v1
+      model: example-image-model
+      api_key_env: IMAGE_API_KEY
+      options:                         # tiers the bot chooses by index; first is the default
+        - {quality: low, resolution: 1k, price_per_image: 0.04}
+        - {quality: medium, resolution: 2k, price_per_image: 0.08}
+      reference_price: 0.01            # added per reference image; default 0
+      timeout_seconds: 120             # default 120
+      token_prices: {in_per_mtok: 2, image_in_per_mtok: 3, out_per_mtok: 8}   # optional
+  references:
+    base-sheet: media/base-sheet/sheet.png
+```
+
+- Each option needs `price_per_image`; the other keys are sent to the vendor as they are. For `xai_images` and `openai_images`, `model`, `prompt`, `n`, `images`, `response_format` and `stream` are reserved. For `gemini_images`, only `aspect_ratio` and `image_size` are allowed.
+- The reservation is `price_per_image + references × reference_price`. The settled cost uses, in order: the vendor's reported cost, `token_prices` × reported usage, the reservation.
+- **references** — paths relative to the memory root in OpenViking mode, or to the instance folder in local mode. The bot can also pass its own drawings as references.
+- Drawing costs come out of the bot's allowance. The tool description lists the prices.

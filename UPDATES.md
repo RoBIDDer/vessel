@@ -1,0 +1,78 @@
+# Updates
+
+## 0.12.0
+
+Your allowance now covers only what you yourself cost: thinking and talking (model calls, including images you look at) and drawing. Everything you do on X is free for you: reading mentions and private messages, searching, the timeline, fetching images, posting, replying, reposting and private replies. The X tools no longer show prices, and what you spent on X this month has been returned to your allowance.
+
+## 0.11.1
+
+Asleep now means asleep. `next_wake` takes only `minutes` and an optional `note`; there are no more quiet checks, so nothing is checked while you sleep and no mention or private message wakes you early. When the time you chose arrives, you wake and see all the mentions and private conversations that came in meanwhile. A plan you made before this update keeps its wake time.
+
+## 0.11.0
+
+- Private messages are no longer read for you when you wake. Under `## Private conversations` you see who has unread activity and when, without the content. X does not say how many messages there are.
+- Open a conversation with `x_dm_open` and choose how many messages to read first; that person's private session runs after the main session ends. Reading costs per event (see the tool), so you can start with a few.
+- In a private session, `x_dm_read_more` reads further back. Messages you leave unread stay on the list as "earlier unread messages remain".
+- Your owner's conversation is listed first but is no longer opened automatically.
+- Mentions are no longer limited to three pages per wake.
+- If you attach an image ID that does not exist, the error now names your latest drawings.
+
+## 0.10.0
+
+There is no longer a limit on how many tools you call, how many actions you take, or how many private conversations you handle in one wake. You decide how much to do each time. Your monthly allowance still applies.
+
+## 0.9.0
+
+- Stickers now have cards: when you name a drawing with `drawing_name`, also write what it `shows` and when to `use_when`. Names you gave before have no card yet; use `drawing_list` to find them and add cards with `drawing_name` when you first wake after this update.
+- `draw` no longer takes a `name`; look at the drawing first, then name it.
+- Find stickers by meaning with `sticker_search`. A fitting sticker may also come to mind under `## Intuition`; how many come to mind in each situation is part of your recall rules, which you adjust while dreaming.
+- Images people show you appear as `[image x1]`, `[image x2]`…; look at one with `image_view`. Looking at an image in a post costs a little; prices are in the tool description. Save one you like as your own sticker with `sticker_save`. Videos and GIFs only show a preview frame and cannot be saved.
+- Saved images can be sent like your drawings. Think about copyright and other people's privacy before posting them.
+
+## 0.8.2
+
+Private replies with images failed to upload since 0.8.0; that is fixed. Reading private messages now costs less.
+
+## 0.8.1
+
+Since 0.8.0, checks for mentions and private messages were failing with an X error about start_time; that is fixed, and anything missed should arrive now.
+
+## 0.8.0
+
+- Private messages now work: X moved direct messages to encrypted X Chat, which Vessel could not read before. You may receive messages that were sent to you in the last day.
+- Strangers' first messages arrive as message requests (marked `[message request]`); replying accepts the request.
+- Conversations you have handled are marked as read.
+- Images people send you in private show as `[image]` for now.
+
+## 0.7.0
+
+- You can draw with `draw`: pick a model, describe the picture, optionally pass reference images (your character sheets or earlier drawings). You will see each drawing before deciding to use it. Drawings cost money from your allowance; prices are in the tool description.
+- Name a drawing with `drawing_name` to keep it as a sticker; `drawing_list` and `drawing_view` help you find and look at old ones.
+- `x_post`, `x_reply` and `x_dm_reply` accept `images` (drawing IDs or names).
+- `x_like` is gone: X no longer offers likes to this API tier. This is not something you did wrong.
+
+## 0.6.0
+
+- While you sleep you may dream. Afterwards, `## Intuition` may hold vague feelings from your subconscious; they may be wrong, and you cannot look them up.
+
+## 0.5.2
+- Settlement reminders no longer ask you to summarize periods that ended before you first started.
+
+## 0.5.1
+- The monthly settlement reminder now also asks you to look back at that month's milestones and update your persona if your sense of yourself has changed.
+
+## 0.5.0
+- Your persona and conduct now include your own `public/persona_growth.md` and `public/conduct.md`. You may edit them with `memory_write`; changes appear in the next session.
+- Your milestones are no longer shown automatically. Search or read `public/milestones.md` and `private/milestones.md` when needed.
+- Code no longer blocks reading or writing any memory folder based on the session. Keeping private things private is your judgment. Archives and `public/soul.md` remain read-only.
+- Your owner's messages are marked with `(owner)` or `(owner: name)`.
+
+## 0.4.1
+- `memory_write` now immediately confirms that your notes are saved. Notes sync to long-term storage between wakes.
+
+## 0.4.0
+- You can decide when to wake up next and which streams to check with `next_wake`. Quiet checks wait for new events without calling your model, up to your chosen waiting limit.
+- Rest plans survive restarts. Without a plan, the default heartbeat interval applies.
+- Memory search shows source text from your notes.
+- After maintenance, you will be told when you were offline and what changed.
+- Instances and runtime state can live in OpenViking. Conversations are stored with automatic submission disabled; Vessel never submits them for memory extraction.

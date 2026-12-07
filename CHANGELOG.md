@@ -1,0 +1,35 @@
+# Changelog / 更新日志
+
+Configuration changes that need action are marked **Config**. What the bot itself is told after an upgrade is in [UPDATES.md](UPDATES.md).
+
+需要你改配置的变化标为 **配置**。升级后告诉 Bot 本身的内容见 [UPDATES.md](UPDATES.md)。
+
+## 0.12.0 — 2026-12-07
+
+First public release. / 首个公开版本。
+
+### English
+
+- **Models**: native protocols for OpenAI and xAI (Responses API), Anthropic (Messages API) and Google Gemini; any OpenAI-compatible endpoint through `openai_chat`. Stateless calls with native reasoning data passed back within a session.
+- **X**: mentions, replies, posts, reposts, search, timeline; OAuth 2.0 with PKCE. Mentions are read back to the last one seen.
+- **Private messages (X Chat)**: end-to-end encrypted messages and message requests. The poll fetches only the list of conversations with unread activity; the main session opens one with `x_dm_open` and chooses how many messages to read; the private session can read further back with `x_dm_read_more` and reply with `x_dm_reply`. Conversations are marked as read when handled.
+- **Rhythm**: the bot plans its own wakes with `next_wake`. While it sleeps nothing wakes it; when it wakes it polls everything and sees all that arrived. No per-wake limits on tool calls, actions or conversations.
+- **Allowance**: one monthly budget for model calls (conversation, thinking, image input) and drawing, with full reservation before each call and a ledger the bot can read. X API calls are reserved and settled too, but recorded separately under `platform_spend` in `state.json` and not shown to the bot. `vessel check` and dreaming are maintenance, outside the allowance.
+- **Memory**: public, owner-private and per-person folders with daily to yearly summaries; local files or OpenViking, every write confirmed by reading it back. OpenViking mode stores instance files, conversations and a state mirror for moving between machines.
+- **Self-shaping**: the bot keeps its own persona notes, rules and milestones next to the ones you write; only the soul is yours alone.
+- **Drawing and stickers**: `xai_images`, `openai_images` and `gemini_images`; the bot sees each drawing first, names stickers with cards, finds them by meaning, and can save images others show it.
+- **Dreaming**: impressions of people through OpenViking memory extraction, and habits and recall rules from the bot's own model, shown later under `## Intuition`.
+- **Operations**: `instance import`, `x-auth`, `x-chat unlock`, `check` (model, reasoning replay, image input, memory, platform, optional drawing), dry runs, graceful stop, `--takeover` for moving machines.
+
+### 中文
+
+- **模型**：OpenAI 和 xAI（Responses 接口）、Anthropic（Messages 接口）、Google Gemini 使用原生协议；其他 OpenAI 兼容接口用 `openai_chat`。调用不在厂商侧保存会话，同一会话内原样回传原生推理数据。
+- **X**：提及、回复、发帖、转发、搜索、时间线；OAuth 2.0 + PKCE 授权。提及读到上次读过的为止。
+- **私信（X Chat）**：端到端加密私信和消息请求。轮询只拿有未读动静的会话清单；主会话用 `x_dm_open` 打开某个会话并自己定读几条；私聊会话可以用 `x_dm_read_more` 接着往前读，用 `x_dm_reply` 回复。处理完的会话标为已读。
+- **作息**：Bot 用 `next_wake` 安排自己的醒来。睡着时什么都叫不醒它；醒来时轮询全部，看到这段时间来的一切。每次醒来的工具调用、动作、会话数量都不设上限。
+- **零花钱**：每月额度只算模型调用（对话、思考、输入的图片）和画图，每次调用前全额预留，Bot 能看到账本。X API 调用照常预留、结算，但另记在 `state.json` 的 `platform_spend`，不给 Bot 看。`vessel check` 和做梦记为维护费，不占零花钱。
+- **记忆**：公开、主人私事、每个人各自的目录，日到年的总结；存在本地或 OpenViking，每次写入都读回确认。OpenViking 模式下实例文件、对话和状态镜像都存在 OpenViking，可以换机器运行。
+- **自我塑造**：Bot 在你写的内容之后维护自己的人设笔记、规矩和重大事件；只有灵魂只归你写。
+- **画图和表情包**：支持 `xai_images`、`openai_images`、`gemini_images`；Bot 先看画再决定用不用，给表情包写卡片，按意思查找，也能收藏别人发来的图。
+- **做梦**：通过 OpenViking 记忆提炼形成对人的印象，用 Bot 自己的模型整理习惯和浮现规则，之后在 `## Intuition` 里出现。
+- **运维**：`instance import`、`x-auth`、`x-chat unlock`、`check`（模型、推理回放、看图、记忆、平台，可选画图）、试运行、优雅停止、换机器用的 `--takeover`。

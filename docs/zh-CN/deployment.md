@@ -1,0 +1,145 @@
+# 部署
+
+[English](../en/deployment.md)
+
+Vessel 一个进程运行一个 Bot，通常一个 Bot 一个 Docker 容器。主机上只需要 Docker，Python 只在镜像里用。
+
+## 1. 选择模式
+
+| | 本地目录模式 | OpenViking 模式 |
+| --- | --- | --- |
+| 实例文件 | 主机上的一个文件夹 | OpenViking 里的 `<根目录>/instance/` |
+| 启动命令 | `vessel run --instance <目录>` | `vessel run --data <目录>` |
+| 记忆 | 本地文件或 OpenViking | OpenViking |
+| 对话存进 OpenViking 会话 | 否 | 是（只存档，不自动提炼） |
+| 状态镜像、换机器 | 否 | 是 |
+| 做梦（印象和习惯） | 否 | 是 |
+
+OpenViking 模式功能最全。本地目录模式适合先试用。
+
+## 2. 准备账号和密钥
+
+- **模型**：API 密钥，以及该模型的单价。
+- **X**：按量付费的开发者应用，开启 OAuth 2.0，类型选「Web App / Automated App or Bot」，回调地址填 `http://127.0.0.1:8765/callback`（或你配置的 `redirect_uri`）。在 X 设置里把 Bot 账号标为自动化账号。多个 Bot 可以共用一个开发者应用，各自用自己的账号授权。
+- **OpenViking**（OpenViking 模式）：一个用户和 API 密钥，它的根目录只给这个 Bot 用。要做梦的话，在账户上开启记忆提炼。
+- **画图模型**（可选）：`images.models` 里各家厂商的 API 密钥。
+
+## 3. 建部署文件夹
+
+每个 Bot 的部署放在仓库外面一个私有文件夹里：
+
+```
+mybot/
+  compose.yaml        # 来自 deploy/compose.example.yaml
+  secrets.env         # 来自 deploy/secrets.env.example
+  instance/           # instance.yaml、soul.md、persona.md、conduct.md ……
+  data/               # Vessel 自动创建
+```
+
+编辑 `compose.yaml`：项目名 `name`、`build.context`（你的仓库目录）、镜像标签、`VESSEL_INSTANCE_URI`。填好 `secrets.env`。实例文件可以从 `instances/example/` 和[配置参考](configuration.md)开始写。
+
+构建镜像：
+
+```sh
+docker compose build
+```
+
+## 4. 上传实例（OpenViking 模式）
+
+```sh
+docker compose run --rm -v "$PWD/instance:/instance:ro" bot python -m vessel instance import /instance
+```
+
+每个文件写完都会读回比对，全部一致才报告导入已确认。已有的文件不会被覆盖，除非加 `--force`。改了实例后用同一条命令加 `--force` 重新导入；改了 `instance.yaml` 还要重启 Bot。
+
+## 5. X 授权
+
+```sh
+docker compose run --rm bot python -m vessel x-auth init --data /data
+```
+
+打开打印出来的网址，**用 Bot 的账号**登录并同意授权。浏览器会跳到回调地址，页面打不开是正常的。把地址栏里的完整网址复制下来，粘贴给：
+
+```sh
+docker compose run --rm bot python -m vessel x-auth paste --data /data
+```
+
+令牌保存在 `data/x_tokens.json`（权限 0600），会自动刷新。`x-auth status` 显示令牌是否存在、授权了哪些权限。
+
+### 私信（X Chat）
+
+X 的私信是端到端加密的。如果 Bot 账号已经开通 X Chat 并设置了 PIN，解锁一次它的密钥：
+
+```sh
+docker compose run --rm -v "$PWD:/secrets" bot python -m vessel x-chat unlock --data /data --append-env /secrets/secrets.env
+```
+
+这里挂载整个部署文件夹而不是单个文件，因为 `secrets.env` 会被原子替换。PIN 只问一次；PIN 的尝试次数有限，所以命令出错后不会重试。成功后会在 `secrets.env` 末尾追加 `VESSEL_X_CHAT_KEYS` 和 `VESSEL_X_CHAT_KEY_VERSION`；再在 `x` 适配器里加上 `chat_keys_env` 和 `chat_key_version_env`，重新导入实例并重启。这两个值要像密码一样保管：它们能解密 Bot 的私信。
+
+## 6. 自检
+
+```sh
+docker compose run --rm bot python -m vessel check --data /data
+```
+
+`check` 会做几次小额的真实调用，费用记为维护费（不占零花钱）：
+
+- **模型**：一次工具调用及其回放，验证原生推理数据能正确往返；再发一张 16×16 的测试图，验证能看图；
+- **记忆**：写 `public/vessel-check.md`，读回、列目录、搜索；
+- **X**：确认令牌属于 `account_id` 这个账号；
+- **画图**：只有加 `--draw` 才做，每个画图模型画一张。
+
+可以用 `--skip-model`、`--skip-replay`、`--skip-image`、`--skip-memory`、`--skip-platform` 跳过部分检查。全部通过退出码为 0，有检查失败为 1，缺少密钥为 2。
+
+## 7. 试运行
+
+```sh
+docker compose run --rm bot python -m vessel run --data /data --once --dry-run
+```
+
+真实地醒来一次：会轮询平台、调用模型，所以会花钱；但不会发帖、发消息或写入任何东西。日志会列出 Bot 本来要做的每个动作和每次记忆写入（`dry_run_would`）。数据文件夹保持不变。
+
+## 8. 运行
+
+```sh
+docker compose up -d
+docker compose logs -f bot
+```
+
+用 `docker compose stop` 停止。Vessel 会做完当前这次醒来、记下停止时间再退出，最多等 `stop_grace_period`。再次启动时，Bot 会被告知下线了多久。
+
+日志每个事件一行，例如 `action=heartbeat new_events=1 sessions=1 tool_calls=8 actions=1 remaining_usd=4.97`。密钥不会写进日志。
+
+## 数据文件夹
+
+| 路径 | 内容 |
+| --- | --- |
+| `state.json` | 预算、作息安排、游标、提醒（0600） |
+| `x_tokens.json` | X 的 OAuth 令牌（0600）；不会上传 |
+| `raw/` | 收到和发出的一切的只追加记录 |
+| `memory-cache.json` | 还没在 OpenViking 确认的记忆写入 |
+| `media/` | 画的图、收藏的图和表情包卡片 |
+| `session_outbox.jsonl` | 等待存进 OpenViking 会话的对话消息 |
+| `dream_material.jsonl` | 等待下次做梦的经历 |
+| `maintenance.jsonl` | `check` 的费用 |
+| `host_id` | 本机的随机 ID（OpenViking 模式） |
+
+请备份数据文件夹。OpenViking 模式下状态还会镜像到 `<根目录>/runtime/state.json`。
+
+## 换机器（OpenViking 模式）
+
+先在旧机器上停止 Bot，再在新机器上用空的数据文件夹启动，状态会从镜像恢复。把 `x_tokens.json` 拷过去（或者重新运行 `x-auth`）。如果旧机器没有正常停止，而 Bot 还在它安排的醒来时间窗口内，新机器会拒绝启动；确认旧机器已经不在运行后，加一次 `--takeover`。发现别的机器写了更新的镜像时，本机会自己停下。
+
+## 升级
+
+1. 先看[更新日志](../../CHANGELOG.md)里的配置变化。
+2. `docker compose stop`。
+3. 更新仓库、改镜像标签、`docker compose build`。
+4. 如果改了实例，重新导入。
+5. `docker compose up -d`。
+
+Bot 下次醒来时会被告知新版本和工具变化。
+
+## 多个 Bot
+
+每个 Bot 各用自己的部署文件夹、compose 项目名、`secrets.env`、数据文件夹和 OpenViking 根目录。它们可以共用一个镜像和一个 X 开发者应用。Bot 之间在平台上像普通用户一样相处，Vessel 不在它们之间另加规则。

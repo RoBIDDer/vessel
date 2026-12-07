@@ -1,0 +1,143 @@
+"""All plugin contracts live here; the core never imports vendor SDKs."""
+
+from __future__ import annotations
+
+from datetime import datetime
+from typing import TYPE_CHECKING, Protocol
+
+if TYPE_CHECKING:
+    from vessel.adapters.x.chat_crypto import DecryptResult
+
+from vessel.types import (
+    BackoffSignal, ChatResult, FetchedImage, GuardDecision, ImageData, ImageResult, InboundEvent, Json, MemoryHit, PollResult,
+    ReconcileResult, Scope, ToolCall, ToolResult, ToolSpec,
+)
+
+from vessel.http import Transport  # Re-export the transport plugin contract.
+
+
+class Provider(Protocol):
+    def chat(self, messages: list[Json], tools: list[ToolSpec], max_tokens: int) -> ChatResult: ...
+
+    def estimate_max_cost(self, messages: list[Json], tools: list[ToolSpec], max_tokens: int) -> float: ...
+
+
+class ImageProvider(Protocol):
+    def generate(self, prompt: str, references: list[ImageData], option: Json) -> ImageResult: ...
+
+    def estimate(self, references: int, option: Json) -> float: ...
+
+
+class Memory(Protocol):
+    def read(self, path: str) -> str | None: ...
+
+    def write(self, path: str, text: str) -> bool: ...
+
+    def search(self, query: str, prefixes: list[str]) -> list[MemoryHit]: ...
+
+    def list(self, prefix: str) -> list[str]: ...
+
+
+class DreamMemory(Protocol):
+    """Internal absolute-URI operations, never exposed as memory tools."""
+    root_uri: str
+
+    def read_text(self, uri: str) -> str | None: ...
+
+    def write_text(self, uri: str, text: str, *, index: bool = True) -> bool: ...
+
+    def delete_uri(self, uri: str) -> bool: ...
+
+    def list_uri(self, uri: str) -> list[Json]: ...
+
+    def search_uri(self, query: str, target_uri: str, limit: int) -> list[Json]: ...
+
+    def commit_session(self, session_id: str) -> str: ...
+
+    def task_status(self, task_id: str, *, timeout: float | None = None) -> Json | None: ...
+
+
+class Adapter(Protocol):
+    name: str
+    streams: tuple[str, ...]
+    data: Json
+
+    def poll(self, state: Json) -> PollResult: ...
+
+    def public_tools(self) -> list[ToolSpec]: ...
+
+    def conversation_tools(self) -> list[ToolSpec]: ...
+
+    def execute(self, call: ToolCall, scope: Scope, *, max_cost: float = ...) -> ToolResult: ...
+
+    def classify_error(self, err: Exception) -> BackoffSignal: ...
+
+    def price(self, call: ToolCall) -> float: ...
+
+    def reconcile(self, attempt: Json, now: datetime) -> ReconcileResult: ...
+
+
+class ConversationDone(Protocol):
+    """Optional adapter hook for a normally completed private session."""
+
+    def conversation_done(self, scope: Scope) -> None: ...
+
+
+class PrivateListing(Protocol):
+    """Optional metadata-only private conversation discovery."""
+
+    def private_listing(self) -> list[Json]: ...
+
+
+class PrivateInbox(Protocol):
+    """Durable handoff between paid reads and archive-before-queue ingestion."""
+
+    def unclaimed_events(self) -> tuple[InboundEvent, ...]: ...
+
+    def acknowledge_events(self, events: tuple[InboundEvent, ...]) -> None: ...
+
+
+class EventIngestor(Protocol):
+    def __call__(self, events: tuple[InboundEvent, ...], now: datetime, *, enqueue: bool) -> None: ...
+
+
+class ImageFetcher(Protocol):
+    """Optional adapter hook for explicitly requested incoming images."""
+
+    def fetch_image(self, source: Json, *, original: bool) -> FetchedImage: ...
+
+
+class ChatCrypto(Protocol):
+    def load(self, keys_b64: str, version: str, user_id: str) -> None: ...
+
+    def add_public_keys(self, records: dict[str, list[Json]]) -> None: ...
+
+    def decrypt(self, events: list[str]) -> "DecryptResult": ...
+
+    def missing_users(self, result: "DecryptResult") -> list[str]: ...
+
+    def encrypt_text(self, conversation_id: str, text: str, attachments: list[Json]) -> Json: ...
+
+    def encrypt_file(self, data: bytes, event_b64: str, media_hash_key: str) -> bytes: ...
+
+    def decrypt_file(self, data: bytes, event_b64: str, keys: dict[str, bytes] | None,
+                     media_hash_key: str) -> bytes: ...
+
+    def encrypted_size(self, n: int) -> int: ...
+
+    def key_change(self, conversation_id: str) -> Json: ...
+
+
+class Guard(Protocol):
+    def check(self, text: str, action: str, platform: str, target: str | None) -> GuardDecision: ...
+
+
+class InstanceSource(Protocol):
+    def config_text(self) -> str: ...
+
+    def documents(self) -> dict[str, str]: ...
+
+    def read_runtime(self) -> Json | None: ...
+
+    def write_runtime(self, value: Json) -> bool: ...
+

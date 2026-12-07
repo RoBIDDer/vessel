@@ -1,0 +1,11 @@
+services:
+  dev:
+    build: .
+    working_dir: /app
+    environment:
+      TZ: ${TZ:-UTC}
+      PYTHONDONTWRITEBYTECODE: "1"
+    volumes:
+      - .:/app
+    command: ["pytest", "-q"]
+

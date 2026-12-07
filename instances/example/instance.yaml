@@ -1,0 +1,69 @@
+name: example
+timezone: Asia/Shanghai
+owner:
+  x: "1000001"
+provider:
+  vendor: fake
+  model: offline-example
+  api_key_env: EXAMPLE_MODEL_API_KEY
+  max_tokens: 1024
+memory:
+  kind: local
+adapters:
+  x:
+    # For kind: x, enable encrypted private messages after x-chat unlock:
+    # chat_keys_env: VESSEL_X_CHAT_KEYS
+    # chat_key_version_env: VESSEL_X_CHAT_KEY_VERSION
+    kind: fake
+    enabled: true
+    prices: {poll: 0, read: 0, write: 0}
+budget:
+  usd_per_month: 5
+heartbeat:
+  minutes: 10
+  jitter: 0.1
+  max_sleep_minutes: 1440
+  settlement_time: "04:30"
+  seen_retention_days: 14
+backoff:
+  unknown_window_minutes: 30
+  unknown_pause_minutes: 30
+guards: []
+data_dir: data
+
+# Optional image generation; all values below are fictional examples.
+# images:
+#   models:
+#     sketch:
+#       vendor: xai
+#       protocol: xai_images
+#       base_url: https://images.example.invalid/v1
+#       model: example-image-model
+#       api_key_env: EXAMPLE_IMAGE_KEY
+#       options:
+#         - {quality: low, resolution: 1k, price_per_image: 0.04}
+#         - {quality: medium, resolution: 2k, price_per_image: 0.08}
+#       reference_price: 0.01
+#     paint:
+#       vendor: openai
+#       protocol: openai_images
+#       base_url: https://images.example.invalid/v1
+#       model: example-paint-model
+#       api_key_env: EXAMPLE_PAINT_KEY
+#       options:
+#         - {quality: low, size: 1024x1024, price_per_image: 0.02}
+#       reference_price: 0.01
+#       token_prices: {in_per_mtok: 2, image_in_per_mtok: 3, out_per_mtok: 8}
+#     canvas:
+#       vendor: google
+#       protocol: gemini_images
+#       base_url: https://images.example.invalid/v1beta
+#       model: example-canvas-model
+#       api_key_env: EXAMPLE_CANVAS_KEY
+#       options:
+#         - {aspect_ratio: "1:1", image_size: 1K, price_per_image: 0.03}
+#       reference_price: 0.01
+#       token_prices: {in_per_mtok: 2, out_per_mtok: 8}
+#   references:
+#     base-sheet: media/base-sheet/sheet.png
+
