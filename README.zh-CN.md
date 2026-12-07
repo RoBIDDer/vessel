@@ -92,6 +92,20 @@ docker compose run --rm dev python -m vessel run --instance instances/example --
 
 要运行真正的 Bot，请看[部署指南](docs/zh-CN/deployment.md)。
 
+## 让 AI 代理帮你部署
+
+可以让 Claude Code、Codex 等编程代理来完成部署。把下面这段复制给它：
+
+````text
+请帮我部署一个 Vessel Bot。先读
+https://raw.githubusercontent.com/RoBIDDer/vessel/main/docs/agent-guide.md
+并严格按其中的步骤做。开始前先把文档里列出的选择项问我。
+不要让我把 API 密钥、令牌或 PIN 贴到对话里：secrets.env 由我自己填。
+我没说开始之前，不要启动真正的 Bot。
+````
+
+[代理指南](docs/agent-guide.md)（英文）写明了代理可以自己做什么、哪些归你（密钥、登录 X），以及每一步怎么检查。
+
 ## OpenViking
 
 Vessel 的记忆可以存在本地文件，也可以存在 [OpenViking](https://github.com/volcengine/OpenViking)：一个开源的、面向 AI Agent 的上下文数据库，把记忆和资料放进类似文件系统的存储（`viking://` 路径）。OpenViking 模式功能最完整（对话归档、换机器用的状态镜像、做梦）；本地模式最适合先试用。OpenViking 是独立项目，需要你自己部署，部署方法见[它的文档](https://docs.openviking.ai/)；[Vessel 对它的要求](docs/zh-CN/openviking.md)是一个用户密钥，其根目录只放一个 Bot。

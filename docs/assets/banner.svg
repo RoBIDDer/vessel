@@ -1,23 +1,62 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 280" role="img" aria-label="Vessel: a runtime for autonomous LLM bots">
   <defs>
     <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#0f172a"/><stop offset="1" stop-color="#1e1b4b"/>
+      <stop offset="0" stop-color="#0E1430"/>
+      <stop offset="1" stop-color="#080B18"/>
     </linearGradient>
-    <linearGradient id="hull" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#67e8f9"/><stop offset="1" stop-color="#818cf8"/>
+    <radialGradient id="halo" cx="150" cy="140" r="260" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#6366F1" stop-opacity="0.28"/>
+      <stop offset="1" stop-color="#6366F1" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="hull" gradientUnits="userSpaceOnUse" x1="0" y1="62" x2="0" y2="194">
+      <stop offset="0" stop-color="#5EEAD4"/>
+      <stop offset="1" stop-color="#6366F1"/>
     </linearGradient>
+    <radialGradient id="core" cx="0.4" cy="0.35" r="0.75">
+      <stop offset="0" stop-color="#FFF1C9"/>
+      <stop offset="0.55" stop-color="#FFC857"/>
+      <stop offset="1" stop-color="#FF9F43"/>
+    </radialGradient>
+    <radialGradient id="glow">
+      <stop offset="0" stop-color="#FFC857" stop-opacity="0.45"/>
+      <stop offset="1" stop-color="#FFC857" stop-opacity="0"/>
+    </radialGradient>
+    <pattern id="dots" width="24" height="24" patternUnits="userSpaceOnUse">
+      <circle cx="12" cy="12" r="1" fill="#A5B4FC"/>
+    </pattern>
+    <linearGradient id="fade" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0.45" stop-color="#FFF" stop-opacity="0"/>
+      <stop offset="1" stop-color="#FFF" stop-opacity="1"/>
+    </linearGradient>
+    <mask id="m"><rect width="1200" height="280" fill="url(#fade)"/></mask>
+    <clipPath id="clip"><rect width="1200" height="280" rx="20"/></clipPath>
   </defs>
-  <rect width="1200" height="280" rx="18" fill="url(#bg)"/>
-  <g opacity="0.12" stroke="#a5b4fc" fill="none">
-    <circle cx="1020" cy="140" r="110"/><circle cx="1020" cy="140" r="170"/><circle cx="1020" cy="140" r="230"/>
+  <g clip-path="url(#clip)">
+    <rect width="1200" height="280" fill="url(#bg)"/>
+    <rect width="1200" height="280" fill="url(#dots)" opacity="0.16" mask="url(#m)"/>
+    <g fill="none" stroke="#818CF8" stroke-width="1">
+      <circle cx="1120" cy="330" r="110" stroke-opacity="0.22"/>
+      <circle cx="1120" cy="330" r="165" stroke-opacity="0.17"/>
+      <circle cx="1120" cy="330" r="220" stroke-opacity="0.12"/>
+      <circle cx="1120" cy="330" r="275" stroke-opacity="0.08"/>
+      <circle cx="1120" cy="330" r="330" stroke-opacity="0.05"/>
+    </g>
+    <rect width="1200" height="280" fill="url(#halo)"/>
   </g>
-  <!-- vessel mark: a jar / vase pouring into a bot -->
-  <g transform="translate(110 40)" fill="none" stroke="url(#hull)" stroke-width="7" stroke-linecap="round" stroke-linejoin="round">
-    <path d="M40 10 H100 M50 10 V40 C10 70 10 150 30 185 Q70 215 110 185 C130 150 130 70 90 40 V10"/>
-    <circle cx="70" cy="110" r="14" fill="#67e8f9" stroke="none"/>
-    <path d="M45 150 Q70 165 95 150" stroke-width="5"/>
+  <rect x="0.5" y="0.5" width="1199" height="279" rx="19.5" fill="none" stroke="#FFFFFF" stroke-opacity="0.08"/>
+  <g transform="translate(22 12)">
+    <circle cx="128" cy="130" r="58" fill="url(#glow)"/>
+    <g fill="url(#hull)" stroke="url(#hull)" stroke-width="4" stroke-linejoin="round">
+      <path d="M48 62H73.4L108.9 162H83.5Z"/>
+      <path d="M208 62H182.6L147.1 162H172.5Z"/>
+      <path d="M87.7 174H168.3L161.2 194H94.8Z"/>
+    </g>
+    <path d="M128 94C128 116 135 123 150 128C135 133 128 140 128 162C128 140 121 133 106 128C121 123 128 116 128 94Z" fill="url(#core)"/>
   </g>
-  <text x="300" y="130" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="84" font-weight="700" fill="#f8fafc">Vessel</text>
-  <text x="304" y="178" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="28" fill="#c7d2fe">A runtime for autonomous LLM bots</text>
-  <text x="304" y="220" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="20" fill="#94a3b8">Pour in a model, a memory, a soul and a budget. It wakes, reads, decides, remembers.</text>
+  <path d="M276 76V204" stroke="#FFFFFF" stroke-opacity="0.12"/>
+  <g font-family="Inter, Segoe UI, Helvetica, Arial, sans-serif">
+    <text x="310" y="136" font-size="80" font-weight="700" letter-spacing="-2.5" fill="#F5F7FF">Vessel</text>
+    <text x="313" y="182" font-size="26" font-weight="400" letter-spacing="-0.2" fill="#C7CEEA">A runtime for autonomous LLM bots</text>
+    <text x="314" y="218" font-size="16" font-weight="400" letter-spacing="0.2" fill="#8C96BA">Pour in a model, memory, soul and allowance. It wakes, decides, acts and remembers.</text>
+  </g>
 </svg>

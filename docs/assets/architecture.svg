@@ -1,49 +1,135 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 440" role="img" aria-label="Vessel architecture: models, platforms and memory around the Vessel core">
   <style>
-    text{font-family:Segoe UI,Helvetica,Arial,sans-serif;fill:#0f172a}
-    .t{font-size:17px;font-weight:600}.s{font-size:13px;fill:#475569}.h{font-size:14px;font-weight:700;fill:#ffffff}
-    .box{stroke-width:1.5;rx:10}
+    text{font-family:Inter,"Segoe UI",Helvetica,Arial,sans-serif}
+    .lb{font-size:11px;font-weight:600;letter-spacing:1.6px}
+    .t{font-size:15px;font-weight:600;fill:#E8EBF7}
+    .s{font-size:12px;fill:#8A93B5}
+    .r{font-size:13.5px;fill:#D3D8EE}
+    .m{font-family:Consolas,Menlo,"SF Mono",monospace;font-size:12px;fill:#B4BEFD}
+    .c{fill:#121A33;stroke:#28325C;stroke-width:1}
+    .d{fill:#0F1529;stroke:#2E3A66;stroke-width:1;stroke-dasharray:5 4}
+    .i{fill:none;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+    .w{fill:none;stroke:#3A4677;stroke-width:1.5}
   </style>
-  <rect width="1000" height="440" rx="16" fill="#f8fafc" stroke="#e2e8f0"/>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#0E1430"/><stop offset="1" stop-color="#080B18"/>
+    </linearGradient>
+    <linearGradient id="core" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#1A2350"/><stop offset="1" stop-color="#111734"/>
+    </linearGradient>
+    <linearGradient id="hull" gradientUnits="userSpaceOnUse" x1="0" y1="62" x2="0" y2="194">
+      <stop offset="0" stop-color="#5EEAD4"/><stop offset="1" stop-color="#6366F1"/>
+    </linearGradient>
+    <linearGradient id="edge" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#5EEAD4" stop-opacity="0.7"/><stop offset="1" stop-color="#6366F1" stop-opacity="0.7"/>
+    </linearGradient>
+    <filter id="sh" x="-10%" y="-10%" width="120%" height="130%">
+      <feDropShadow dx="0" dy="3" stdDeviation="4" flood-color="#000" flood-opacity="0.35"/>
+    </filter>
+    <symbol id="chip" viewBox="0 0 20 20"><rect x="5" y="5" width="10" height="10" rx="2"/><path d="M8 2v3M12 2v3M8 15v3M12 15v3M2 8h3M2 12h3M15 8h3M15 12h3"/></symbol>
+    <symbol id="chat" viewBox="0 0 20 20"><path d="M4 3.5h12A1.5 1.5 0 0 1 17.5 5v7.5A1.5 1.5 0 0 1 16 14H9.5L5.5 17.5V14H4a1.5 1.5 0 0 1-1.5-1.5V5A1.5 1.5 0 0 1 4 3.5z"/></symbol>
+    <symbol id="clock" viewBox="0 0 20 20"><circle cx="10" cy="10" r="7.5"/><path d="M10 6v4l3 2"/></symbol>
+    <symbol id="wallet" viewBox="0 0 20 20"><rect x="2.5" y="4.5" width="15" height="11" rx="2"/><path d="M2.5 8h15M12.5 12h2"/></symbol>
+    <symbol id="shield" viewBox="0 0 20 20"><path d="M10 2.5l6 2.2v4.8c0 3.9-2.6 6.6-6 8-3.4-1.4-6-4.1-6-8V4.7z"/><path d="M7.5 10l1.8 1.8 3.4-3.6"/></symbol>
+    <symbol id="doc" viewBox="0 0 20 20"><path d="M5 2.5h7l3.5 3.5v11.5H5z"/><path d="M12 2.5V6h3.5M7.5 10h5M7.5 13h5"/></symbol>
+    <symbol id="user" viewBox="0 0 20 20"><circle cx="10" cy="7" r="3.5"/><path d="M3.5 17.5c.8-3.3 3.3-5 6.5-5s5.7 1.7 6.5 5"/></symbol>
+    <symbol id="moon" viewBox="0 0 20 20"><path d="M16 12.4A7 7 0 1 1 7.6 4a5.6 5.6 0 0 0 8.4 8.4z"/></symbol>
+    <symbol id="layers" viewBox="0 0 20 20"><path d="M10 2.5l7.5 4-7.5 4-7.5-4z"/><path d="M2.5 10l7.5 4 7.5-4M2.5 13.5l7.5 4 7.5-4"/></symbol>
+    <symbol id="db" viewBox="0 0 20 20"><ellipse cx="10" cy="5" rx="6.5" ry="2.5"/><path d="M3.5 5v10c0 1.4 2.9 2.5 6.5 2.5s6.5-1.1 6.5-2.5V5M3.5 10c0 1.4 2.9 2.5 6.5 2.5s6.5-1.1 6.5-2.5"/></symbol>
+  </defs>
+  <rect width="1000" height="440" rx="20" fill="url(#bg)"/>
+  <rect x="0.5" y="0.5" width="999" height="439" rx="19.5" fill="none" stroke="#FFFFFF" stroke-opacity="0.08"/>
+
+  <text class="lb" x="24" y="40" fill="#818CF8">MODELS</text>
+  <text class="lb" x="320" y="40" fill="#FFC857">RUNTIME</text>
+  <text class="lb" x="736" y="40" fill="#5EEAD4">PLATFORMS</text>
+
+  <!-- connectors -->
+  <g class="w">
+    <path d="M264 83C290 83 284 179 311 179"/><path d="M264 147C288 147 288 179 311 179"/>
+    <path d="M264 211C288 211 288 179 311 179"/><path d="M264 275C290 275 284 179 311 179"/>
+    <path d="M680 179H694C716 179 710 83 727 83"/>
+    <path d="M694 179C714 179 712 147 727 147" stroke-dasharray="4 4"/>
+    <path d="M694 179C714 179 712 211 727 211" stroke-dasharray="4 4"/>
+    <path d="M694 179C716 179 710 275 727 275" stroke-dasharray="4 4"/>
+    <path d="M500 312V327"/>
+  </g>
+  <g fill="#818CF8">
+    <path d="M320 179l-9-5v10z"/>
+    <path d="M736 83l-9-5v10z"/><path d="M736 147l-9-5v10z" opacity="0.6"/>
+    <path d="M736 211l-9-5v10z" opacity="0.6"/><path d="M736 275l-9-5v10z" opacity="0.6"/>
+    <path d="M500 303l-5 9h10z"/><path d="M500 336l-5-9h10z"/>
+  </g>
+
   <!-- models -->
-  <rect x="30" y="30" width="250" height="34" rx="8" fill="#6366f1"/><text class="h" x="155" y="52" text-anchor="middle">MODELS</text>
-  <g class="box" fill="#eef2ff" stroke="#c7d2fe">
-    <rect x="30" y="76" width="250" height="52" rx="10"/><rect x="30" y="138" width="250" height="52" rx="10"/>
-    <rect x="30" y="200" width="250" height="52" rx="10"/><rect x="30" y="262" width="250" height="52" rx="10"/>
+  <g filter="url(#sh)">
+    <rect class="c" x="24" y="56" width="240" height="54" rx="10"/><rect class="c" x="24" y="120" width="240" height="54" rx="10"/>
+    <rect class="c" x="24" y="184" width="240" height="54" rx="10"/><rect class="c" x="24" y="248" width="240" height="54" rx="10"/>
   </g>
-  <text class="t" x="50" y="100">OpenAI · xAI</text><text class="s" x="50" y="118">Responses API</text>
-  <text class="t" x="50" y="162">Anthropic Claude</text><text class="s" x="50" y="180">Messages API</text>
-  <text class="t" x="50" y="224">Google Gemini</text><text class="s" x="50" y="242">native API</text>
-  <text class="t" x="50" y="286">OpenAI-compatible</text><text class="s" x="50" y="304">DeepSeek · local · routers</text>
+  <g class="i" stroke="#818CF8">
+    <use href="#chip" x="40" y="73" width="20" height="20"/><use href="#chip" x="40" y="137" width="20" height="20"/>
+    <use href="#chip" x="40" y="201" width="20" height="20"/><use href="#chip" x="40" y="265" width="20" height="20"/>
+  </g>
+  <text class="t" x="72" y="80">OpenAI · xAI</text><text class="s" x="72" y="98">Responses API</text>
+  <text class="t" x="72" y="144">Anthropic Claude</text><text class="s" x="72" y="162">Messages API</text>
+  <text class="t" x="72" y="208">Google Gemini</text><text class="s" x="72" y="226">native API</text>
+  <text class="t" x="72" y="272">OpenAI-compatible</text><text class="s" x="72" y="290">DeepSeek · local · routers</text>
+
   <!-- platforms -->
-  <rect x="720" y="30" width="250" height="34" rx="8" fill="#0891b2"/><text class="h" x="845" y="52" text-anchor="middle">PLATFORMS</text>
-  <g class="box" fill="#ecfeff" stroke="#a5f3fc">
-    <rect x="720" y="76" width="250" height="52" rx="10"/><rect x="720" y="138" width="250" height="52" rx="10" stroke-dasharray="6 4"/>
-    <rect x="720" y="200" width="250" height="52" rx="10" stroke-dasharray="6 4"/><rect x="720" y="262" width="250" height="52" rx="10" stroke-dasharray="6 4"/>
+  <g filter="url(#sh)"><rect class="c" x="736" y="56" width="240" height="54" rx="10"/></g>
+  <rect class="d" x="736" y="120" width="240" height="54" rx="10"/>
+  <rect class="d" x="736" y="184" width="240" height="54" rx="10"/>
+  <rect class="d" x="736" y="248" width="240" height="54" rx="10"/>
+  <g class="i" stroke="#5EEAD4">
+    <use href="#chat" x="752" y="73" width="20" height="20"/>
+    <g opacity="0.5"><use href="#chat" x="752" y="137" width="20" height="20"/>
+    <use href="#chat" x="752" y="201" width="20" height="20"/><use href="#chat" x="752" y="265" width="20" height="20"/></g>
   </g>
-  <text class="t" x="740" y="100">X</text><text class="s" x="740" y="118">posts · replies · encrypted DMs</text>
-  <text class="t" x="740" y="162">Telegram</text><text class="s" x="740" y="180">planned</text>
-  <text class="t" x="740" y="224">Bilibili</text><text class="s" x="740" y="242">planned</text>
-  <text class="t" x="740" y="286">TikTok</text><text class="s" x="740" y="304">planned</text>
+  <rect x="922" y="68" width="40" height="18" rx="9" fill="#5EEAD4" fill-opacity="0.14"/>
+  <text x="942" y="81" text-anchor="middle" style="font-size:10px;font-weight:600;letter-spacing:0.8px;fill:#5EEAD4">LIVE</text>
+  <text class="t" x="784" y="80">X</text><text class="s" x="784" y="98">posts · replies · encrypted DMs</text>
+  <text class="t" x="784" y="144" style="fill:#AEB5D0">Telegram</text><text class="s" x="784" y="162">planned</text>
+  <text class="t" x="784" y="208" style="fill:#AEB5D0">Bilibili</text><text class="s" x="784" y="226">planned</text>
+  <text class="t" x="784" y="272" style="fill:#AEB5D0">TikTok</text><text class="s" x="784" y="290">planned</text>
+
   <!-- core -->
-  <rect x="340" y="76" width="320" height="238" rx="14" fill="#0f172a"/>
-  <text x="500" y="112" text-anchor="middle" style="fill:#f8fafc;font-size:22px;font-weight:700">Vessel core</text>
-  <g style="fill:#cbd5e1;font-size:14px">
-    <text x="365" y="146">⏰ own wake schedule (next_wake)</text>
-    <text x="365" y="174">💰 monthly allowance &amp; ledger</text>
-    <text x="365" y="202">🛡 guardrails: replies stay in context</text>
-    <text x="365" y="230">📓 records · no double send after crash</text>
-    <text x="365" y="258">🧠 persona · rules · milestones</text>
-    <text x="365" y="286">🌙 dreaming</text>
+  <rect x="320" y="56" width="360" height="246" rx="14" fill="url(#core)" stroke="url(#edge)" filter="url(#sh)"/>
+  <g transform="translate(338 70) scale(0.15)">
+    <g fill="url(#hull)" stroke="url(#hull)" stroke-width="4" stroke-linejoin="round">
+      <path d="M48 62H73.4L108.9 162H83.5Z"/><path d="M208 62H182.6L147.1 162H172.5Z"/><path d="M87.7 174H168.3L161.2 194H94.8Z"/>
+    </g>
+    <circle cx="128" cy="130" r="24" fill="#FFC857"/>
   </g>
-  <!-- arrows -->
-  <g stroke="#94a3b8" stroke-width="2" fill="none"><path d="M280 195 H340"/><path d="M660 195 H720"/></g>
-  <g fill="#94a3b8"><path d="M340 195 l-8 -5 v10z"/><path d="M720 195 l-8 -5 v10z"/></g>
+  <text x="384" y="88" style="font-size:18px;font-weight:700;fill:#F5F7FF">Vessel core</text>
+  <text x="384" y="105" style="font-size:11.5px;letter-spacing:0.3px;fill:#8A93B5">wake · read · decide · act · remember</text>
+  <path d="M340 120H660" stroke="#FFFFFF" stroke-opacity="0.08"/>
+  <g class="i" stroke="#FFC857">
+    <use href="#clock" x="344" y="131" width="18" height="18"/><use href="#wallet" x="344" y="159" width="18" height="18"/>
+    <use href="#shield" x="344" y="187" width="18" height="18"/><use href="#doc" x="344" y="215" width="18" height="18"/>
+    <use href="#user" x="344" y="243" width="18" height="18"/><use href="#moon" x="344" y="271" width="18" height="18"/>
+  </g>
+  <text class="r" x="376" y="145">own wake schedule (next_wake)</text>
+  <text class="r" x="376" y="173">monthly allowance &amp; ledger</text>
+  <text class="r" x="376" y="201">guardrails: replies stay in context</text>
+  <text class="r" x="376" y="229">records · no double send after crash</text>
+  <text class="r" x="376" y="257">persona · rules · milestones</text>
+  <text class="r" x="376" y="285">dreaming</text>
+
   <!-- memory -->
-  <rect x="30" y="344" width="940" height="70" rx="12" fill="#f0fdf4" stroke="#bbf7d0"/>
-  <text class="t" x="50" y="372">Memory</text>
-  <text class="s" x="50" y="394">public/ · private/ · users/&lt;person&gt;/ — daily, weekly, monthly, yearly summaries written by the bot</text>
-  <text class="t" x="640" y="372">Local files  or  OpenViking</text>
-  <text class="s" x="640" y="394">every write confirmed by reading it back</text>
-  <path d="M500 314 V344" stroke="#94a3b8" stroke-width="2"/>
+  <rect class="c" x="24" y="336" width="952" height="80" rx="12" filter="url(#sh)"/>
+  <g class="i" stroke="#A5B4FC">
+    <use href="#layers" x="42" y="352" width="20" height="20"/><use href="#db" x="660" y="352" width="20" height="20"/>
+  </g>
+  <text class="t" x="76" y="367">Memory</text>
+  <text class="s" x="150" y="367">daily · weekly · monthly · yearly summaries, written by the bot</text>
+  <g fill="#1B2547" stroke="#34407A">
+    <rect x="76" y="380" width="72" height="22" rx="6"/><rect x="156" y="380" width="82" height="22" rx="6"/><rect x="246" y="380" width="134" height="22" rx="6"/>
+  </g>
+  <g text-anchor="middle">
+    <text class="m" x="112" y="395">public/</text><text class="m" x="197" y="395">private/</text><text class="m" x="313" y="395">users/&lt;person&gt;/</text>
+  </g>
+  <path d="M636 352V400" stroke="#FFFFFF" stroke-opacity="0.08"/>
+  <text class="t" x="692" y="367">Local files <tspan style="fill:#8A93B5;font-weight:400">or</tspan> OpenViking</text>
+  <text class="s" x="692" y="395">every write confirmed by reading it back</text>
 </svg>

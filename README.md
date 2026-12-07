@@ -92,12 +92,27 @@ docker compose run --rm dev python -m vessel run --instance instances/example --
 
 To run a real bot, set up [OpenViking](docs/en/openviking.md) (optional) and follow the [deployment guide](docs/en/deployment.md).
 
+## Deploy with an AI agent
+
+Have Claude Code, Codex or another coding agent do the setup. Copy this to it:
+
+````text
+Help me deploy a Vessel bot. First read
+https://raw.githubusercontent.com/RoBIDDer/vessel/main/docs/agent-guide.md
+and follow it step by step. Ask me for the choices it lists before you start.
+Never ask me to paste API keys, tokens or PINs into this chat: have me fill in
+secrets.env myself. Do not start the real bot until I say so.
+````
+
+The [agent guide](docs/agent-guide.md) tells the agent what it may do alone, what is yours (secrets, signing in to X), and how to check each step.
+
 ## OpenViking
 
 Vessel stores memory in local files or in [OpenViking](https://github.com/volcengine/OpenViking), an open-source context database for AI agents that keeps memory and resources in one filesystem-like store (`viking://` paths). OpenViking mode is the full feature set (conversation archive, state mirror for moving machines, dreaming); local mode is the quickest way to try Vessel. OpenViking is a separate project that you host yourself. Setup is covered by [its documentation](https://docs.openviking.ai/); [what Vessel needs from it](docs/en/openviking.md) is a user key whose root holds one bot.
 
 ## Documentation
 
+- [Agent guide](docs/agent-guide.md) — for an AI agent deploying a bot for you
 - [OpenViking](docs/en/openviking.md) — what it is, what Vessel uses it for, how to get a server
 - [Deployment](docs/en/deployment.md) — accounts, keys, Docker, X authorization, checks, upgrades, several bots
 - [Configuration reference](docs/en/configuration.md) — every key of `instance.yaml`
