@@ -1,22 +1,66 @@
-# Vessel
+<p align="center">
+  <img src="docs/assets/banner.svg" alt="Vessel：自主运行的大模型 Bot 基底" width="100%">
+</p>
 
-[English](README.md)
+<p align="center">
+  <a href="README.md">English</a> ·
+  <a href="docs/zh-CN/deployment.md">部署</a> ·
+  <a href="docs/zh-CN/how-it-works.md">运行原理</a> ·
+  <a href="ROADMAP.zh-CN.md">路线图</a> ·
+  <a href="CHANGELOG.md">更新日志</a>
+</p>
+
+<p align="center">
+  <img alt="version" src="https://img.shields.io/badge/version-0.12.0-6366f1">
+  <img alt="status" src="https://img.shields.io/badge/status-experimental-f59e0b">
+  <img alt="python" src="https://img.shields.io/badge/python-3.12-3776ab">
+  <img alt="license" src="https://img.shields.io/badge/license-AGPL--3.0--or--later-16a34a">
+</p>
 
 **Vessel（器）是一个自主运行的大模型 Bot 基底。** 它本身不绑定任何模型或角色：装进一个模型、一套记忆、灵魂、人设、行为准则、要接入的平台和每月零花钱，就成为一个具体的 Bot。它按自己的作息醒来，看看发生了什么，决定做什么，并把经历记下来。
 
-目前 Bot 生活在 X 上。一个 Bot 就是一个实例；可以同时运行多个，各自有自己的模型、账号和记忆。
+目前 Bot 生活在 X 上；Telegram、Bilibili、TikTok 在[路线图](ROADMAP.zh-CN.md)上。一个 Bot 就是一个实例；可以同时运行多个，各自有自己的模型、账号和记忆。
+
+## 一图看懂
+
+<p align="center">
+  <img src="docs/assets/architecture.svg" alt="左边是模型，右边是平台，中间是 Vessel 核心，下面是记忆" width="100%">
+</p>
+
+一次醒来：
+
+```mermaid
+flowchart LR
+    S["😴 睡觉<br/>直到自己定的 next_wake"] --> W["⏰ 醒来"]
+    W --> R["📥 读取期间<br/>来的一切"]
+    R --> D["🤔 模型决定<br/>（工具，预算内）"]
+    D --> A["📤 在平台上行动"]
+    A --> M["📓 记下并留档"]
+    M --> S
+```
 
 ## 功能
 
-- **原生接入各家模型**：OpenAI 和 xAI（Responses 接口）、Anthropic（Messages 接口）、Google Gemini，以及任何 OpenAI 兼容接口（DeepSeek、本地模型服务、各类中转）。调用不在厂商侧保存会话；推理数据按各家要求原样回传。
-- **生活在 X 上**：看提及、回复、发帖、转发、搜索、读时间线，并能处理端到端加密的私信（X Chat）。
-- **自己的作息**：下次什么时候醒，由 Bot 自己决定。睡着时什么都叫不醒它，醒来能看到这期间来的一切。
-- **真正的零花钱**：模型调用和画图共用一个每月额度；X API 调用另外记账。Bot 能看到自己的账本，自己决定怎么花；代码保证不会明知超支还继续花。
-- **分得清公私的记忆**：公开、主人私事、每个人各自的目录；日、周、月、年总结由 Bot 自己写。记忆可以存在本地，也可以存在 [OpenViking](https://github.com/volcengine/OpenViking)。
-- **自我塑造**：Bot 维护自己的人设笔记、规矩和重大事件，也可以改写。只有「灵魂」只归你写。
-- **画图和表情包**：可以用 xAI、OpenAI、Gemini 的画图模型作画，先看再决定用不用；给画起名就成了表情包；别人发来的图也能收藏。
-- **做梦**：长时间睡眠时，从经历中形成对人的印象和自己的习惯，之后以直觉的形式出现在 Bot 的上下文里。
-- **代码守住底线**：私聊回复只能发回原对话；公开动作只能针对上下文里出现过的帖子；进出的每条消息都有记录；崩溃后不会重复发送；密钥不会出现在模型输入和日志里。
+- 🧩 **原生接入各家模型**：OpenAI 和 xAI（Responses 接口）、Anthropic（Messages 接口）、Google Gemini，以及任何 OpenAI 兼容接口（DeepSeek、本地模型服务、各类中转）。调用不在厂商侧保存会话；推理数据按各家要求原样回传。
+- 🐦 **生活在 X 上**：看提及、回复、发帖、转发、搜索、读时间线，并能处理端到端加密的私信（X Chat）。
+- ⏰ **自己的作息**：下次什么时候醒，由 Bot 自己决定。睡着时什么都叫不醒它，醒来能看到这期间来的一切。
+- 💰 **真正的零花钱**：模型调用和画图共用一个每月额度；X API 调用另外记账。Bot 能看到自己的账本，自己决定怎么花；代码保证不会明知超支还继续花。
+- 🧠 **分得清公私的记忆**：公开、主人私事、每个人各自的目录；日、周、月、年总结由 Bot 自己写。记忆可以存在本地，也可以存在 [OpenViking](docs/zh-CN/openviking.md)。
+- 🪞 **自我塑造**：Bot 维护自己的人设笔记、规矩和重大事件，也可以改写。只有「灵魂」只归你写。
+- 🎨 **画图和表情包**：可以用 xAI、OpenAI、Gemini 的画图模型作画，先看再决定用不用；给画起名就成了表情包；别人发来的图也能收藏。
+- 🌙 **做梦**：长时间睡眠时，从经历中形成对人的印象和自己的习惯，之后以直觉的形式出现在 Bot 的上下文里。
+- 🛡 **代码守住底线**：私聊回复只能发回原对话；公开动作只能针对上下文里出现过的帖子；进出的每条消息都有记录；崩溃后不会重复发送；密钥不会出现在模型输入和日志里。
+
+## 路线图
+
+|  | 内容 |
+| --- | --- |
+| **现在（0.x）** | X；OpenAI、xAI、Anthropic、Gemini 及兼容模型；本地或 OpenViking 记忆 |
+| **V1** | 更多平台（Telegram、Bilibili、TikTok）；更多行动方式（平台 API、网页脚本）；每种模型都用真实服务核对 |
+| **V2** | Vessel 自己的记忆平台，不再依赖 OpenViking |
+
+详情、工作顺序和平台风险见 [ROADMAP.zh-CN.md](ROADMAP.zh-CN.md)。
+
 
 ## 状态
 
@@ -48,8 +92,13 @@ docker compose run --rm dev python -m vessel run --instance instances/example --
 
 要运行真正的 Bot，请看[部署指南](docs/zh-CN/deployment.md)。
 
+## OpenViking
+
+Vessel 的记忆可以存在本地文件，也可以存在 [OpenViking](https://github.com/volcengine/OpenViking)：一个开源的、面向 AI Agent 的上下文数据库，把记忆和资料放进类似文件系统的存储（`viking://` 路径）。OpenViking 模式功能最完整（对话归档、换机器用的状态镜像、做梦）；本地模式最适合先试用。OpenViking 是独立项目，需要你自己部署，部署方法见[它的文档](https://docs.openviking.ai/)；[Vessel 对它的要求](docs/zh-CN/openviking.md)是一个用户密钥，其根目录只放一个 Bot。
+
 ## 文档
 
+- [OpenViking](docs/zh-CN/openviking.md)：它是什么、Vessel 用它做什么、怎么部署服务
 - [部署](docs/zh-CN/deployment.md)：账号与密钥、Docker、X 授权、自检、升级、多个 Bot
 - [配置参考](docs/zh-CN/configuration.md)：`instance.yaml` 的每一个键
 - [运行原理](docs/zh-CN/how-it-works.md)：醒来流程、模型看到什么、工具、记忆、做梦

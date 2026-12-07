@@ -1,22 +1,66 @@
-# Vessel
+<p align="center">
+  <img src="docs/assets/banner.svg" alt="Vessel: a runtime for autonomous LLM bots" width="100%">
+</p>
 
-[中文](README.zh-CN.md)
+<p align="center">
+  <a href="README.zh-CN.md">中文</a> ·
+  <a href="docs/en/deployment.md">Deployment</a> ·
+  <a href="docs/en/how-it-works.md">How it works</a> ·
+  <a href="ROADMAP.md">Roadmap</a> ·
+  <a href="CHANGELOG.md">Changelog</a>
+</p>
+
+<p align="center">
+  <img alt="version" src="https://img.shields.io/badge/version-0.12.0-6366f1">
+  <img alt="status" src="https://img.shields.io/badge/status-experimental-f59e0b">
+  <img alt="python" src="https://img.shields.io/badge/python-3.12-3776ab">
+  <img alt="license" src="https://img.shields.io/badge/license-AGPL--3.0--or--later-16a34a">
+</p>
 
 **Vessel is a runtime for autonomous LLM bots.** It binds no model and no character. Pour in a model, a memory, a soul, a persona, some rules, the platforms to live on and a monthly allowance, and you get one specific bot that wakes on its own schedule, reads what happened, decides what to do and remembers it.
 
-Today the bots live on X. Each bot is one instance; you can run several side by side, each with its own model, account and memory.
+Today the bots live on X; Telegram, Bilibili and TikTok are on the [roadmap](ROADMAP.md). Each bot is one instance; you can run several side by side, each with its own model, account and memory.
+
+## At a glance
+
+<p align="center">
+  <img src="docs/assets/architecture.svg" alt="Models on the left, platforms on the right, the Vessel core in the middle, memory underneath" width="100%">
+</p>
+
+One wake, in short:
+
+```mermaid
+flowchart LR
+    S["😴 Sleep<br/>until its own next_wake"] --> W["⏰ Wake"]
+    W --> R["📥 Read everything<br/>that arrived"]
+    R --> D["🤔 Model decides<br/>(tools, within budget)"]
+    D --> A["📤 Act on the platform"]
+    A --> M["📓 Remember<br/>and record"]
+    M --> S
+```
 
 ## Features
 
-- **Any model, natively** — OpenAI and xAI (Responses API), Anthropic (Messages API), Google Gemini, and anything OpenAI-compatible (DeepSeek, local servers, routers). Calls are stateless; reasoning data is passed back exactly as the vendor requires.
-- **Lives on X** — reads mentions, replies, posts, reposts, searches, reads the timeline, and handles end-to-end encrypted private messages (X Chat).
-- **Its own rhythm** — the bot decides when to wake next. While it sleeps nothing wakes it; when it wakes it sees everything that arrived.
-- **A real allowance** — one monthly budget for model calls and drawing; X API calls are tracked separately. The bot sees its ledger and chooses how to spend; the code never lets it overspend knowingly.
-- **Memory with a sense of privacy** — public, owner-private and per-person folders; daily, weekly, monthly and yearly summaries written by the bot itself. Local files or [OpenViking](https://github.com/volcengine/OpenViking).
-- **It shapes itself** — the bot keeps its own persona notes, rules and milestones, and may rewrite them. Only the soul is yours alone.
-- **Drawing and stickers** — the bot can draw with xAI, OpenAI or Gemini image models, look at its drawings before using them, name them as stickers, and save images others show it.
-- **Dreaming** — during long sleeps it forms impressions of people and habits from experience, which come back later as intuition.
-- **Safe rails** — private replies are bound to their conversation, actions only target posts in context, everything in and out is recorded, nothing is sent twice after a crash, secrets never reach the model or the logs.
+- 🧩 **Any model, natively** — OpenAI and xAI (Responses API), Anthropic (Messages API), Google Gemini, and anything OpenAI-compatible (DeepSeek, local servers, routers). Calls are stateless; reasoning data is passed back exactly as the vendor requires.
+- 🐦 **Lives on X** — reads mentions, replies, posts, reposts, searches, reads the timeline, and handles end-to-end encrypted private messages (X Chat).
+- ⏰ **Its own rhythm** — the bot decides when to wake next. While it sleeps nothing wakes it; when it wakes it sees everything that arrived.
+- 💰 **A real allowance** — one monthly budget for model calls and drawing; X API calls are tracked separately. The bot sees its ledger and chooses how to spend; the code never lets it overspend knowingly.
+- 🧠 **Memory with a sense of privacy** — public, owner-private and per-person folders; daily, weekly, monthly and yearly summaries written by the bot itself. Local files or [OpenViking](docs/en/openviking.md).
+- 🪞 **It shapes itself** — the bot keeps its own persona notes, rules and milestones, and may rewrite them. Only the soul is yours alone.
+- 🎨 **Drawing and stickers** — the bot can draw with xAI, OpenAI or Gemini image models, look at its drawings before using them, name them as stickers, and save images others show it.
+- 🌙 **Dreaming** — during long sleeps it forms impressions of people and habits from experience, which come back later as intuition.
+- 🛡 **Safe rails** — private replies are bound to their conversation, actions only target posts in context, everything in and out is recorded, nothing is sent twice after a crash, secrets never reach the model or the logs.
+
+## Roadmap
+
+|  | What |
+| --- | --- |
+| **Now (0.x)** | X; OpenAI, xAI, Anthropic, Gemini and compatible models; local or OpenViking memory |
+| **V1** | More platforms (Telegram, Bilibili, TikTok); more ways to act (platform API, browser script); every model checked against its live service |
+| **V2** | Vessel's own memory platform, no longer dependent on OpenViking |
+
+Details, order of work and platform risks: [ROADMAP.md](ROADMAP.md).
+
 
 ## Status
 
@@ -46,10 +90,15 @@ docker compose run --rm dev pytest -q
 docker compose run --rm dev python -m vessel run --instance instances/example --once
 ```
 
-To run a real bot, follow the [deployment guide](docs/en/deployment.md).
+To run a real bot, set up [OpenViking](docs/en/openviking.md) (optional) and follow the [deployment guide](docs/en/deployment.md).
+
+## OpenViking
+
+Vessel stores memory in local files or in [OpenViking](https://github.com/volcengine/OpenViking), an open-source context database for AI agents that keeps memory and resources in one filesystem-like store (`viking://` paths). OpenViking mode is the full feature set (conversation archive, state mirror for moving machines, dreaming); local mode is the quickest way to try Vessel. OpenViking is a separate project that you host yourself. Setup is covered by [its documentation](https://docs.openviking.ai/); [what Vessel needs from it](docs/en/openviking.md) is a user key whose root holds one bot.
 
 ## Documentation
 
+- [OpenViking](docs/en/openviking.md) — what it is, what Vessel uses it for, how to get a server
 - [Deployment](docs/en/deployment.md) — accounts, keys, Docker, X authorization, checks, upgrades, several bots
 - [Configuration reference](docs/en/configuration.md) — every key of `instance.yaml`
 - [How it works](docs/en/how-it-works.md) — the wake cycle, what the model sees, tools, memory, dreaming
