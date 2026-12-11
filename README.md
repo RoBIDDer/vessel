@@ -72,9 +72,12 @@ Experimental. The whole runtime is covered by an offline test suite with fake mo
 | OpenViking memory, instance storage and state mirror | ✓ |
 | X: authorization, polling, account check | ✓ |
 | X Chat private messages: listing, reading, replies with images, read marks | ✓ |
-| X: posting, public replies; X Chat message requests from strangers | not yet |
-| OpenAI, Anthropic, Gemini, DeepSeek chat models | not yet |
-| OpenAI and Gemini image models | not yet |
+| X: posting (text and images), public replies | ✓ |
+| Gemini chat models (including reasoning replay and image input) | ✓ |
+| Gemini image models | ✓ |
+| X: reposts; X Chat message requests from strangers | not yet |
+| OpenAI, Anthropic, DeepSeek chat models | not yet |
+| OpenAI image models | not yet |
 
 Expect configuration changes between versions; read the [changelog](CHANGELOG.md) before upgrading.
 

@@ -72,9 +72,12 @@ flowchart LR
 | OpenViking 记忆、实例存储、状态镜像 | ✓ |
 | X：授权、轮询、账号核对 | ✓ |
 | X Chat 私信：会话清单、读取、带图回复、标为已读 | ✓ |
-| X：发帖、公开回复；陌生人的 X Chat 消息请求 | 尚未 |
-| OpenAI、Anthropic、Gemini、DeepSeek 对话模型 | 尚未 |
-| OpenAI、Gemini 画图模型 | 尚未 |
+| X：发帖（文字、带图）、公开回复 | ✓ |
+| Gemini 对话模型（含推理数据回放、看图） | ✓ |
+| Gemini 画图模型 | ✓ |
+| X：转发；陌生人的 X Chat 消息请求 | 尚未 |
+| OpenAI、Anthropic、DeepSeek 对话模型 | 尚未 |
+| OpenAI 画图模型 | 尚未 |
 
 版本之间配置可能变化，升级前请先看[更新日志](CHANGELOG.md)。
 

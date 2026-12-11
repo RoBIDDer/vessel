@@ -16,7 +16,7 @@ V1 is the version where nothing in the core is tied to X or to one vendor.
 
 ### 1. Models (mostly built, needs real-service checks)
 
-OpenAI, xAI, Anthropic, Gemini and any OpenAI-compatible endpoint are implemented and tested offline. Only xAI has been checked against the live service. V1 requires every protocol to pass a live check, including reasoning replay and image models.
+OpenAI, xAI, Anthropic, Gemini and any OpenAI-compatible endpoint are implemented and tested offline. xAI and Gemini have been checked against the live services. V1 requires every protocol to pass a live check, including reasoning replay and image models.
 
 ### 2. Platforms
 
