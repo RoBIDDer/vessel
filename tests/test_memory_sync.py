@@ -36,11 +36,13 @@ def test_runtime_write_defers_processing_and_still_confirms_exact_text(sticks: b
         assert remote.write_runtime(value) is sticks
     writes = [json.loads(call[3]) for call in transport.calls if call[0] == "POST"]
     assert len(writes) == 2 and all(body["defer_processing"] is True for body in writes)
+    assert all("processing_mode" not in body for body in writes)
     assert all(body["content"].endswith("\n") for body in writes)
     assert [call[0] for call in transport.calls] == ["POST", "GET", "POST", "GET"]
     transport.writes_stick = True
     assert OpenVikingMemory(SETTINGS, "fictional-key", transport).write("public/note.md", "note\n")
     assert "defer_processing" not in json.loads(transport.calls[-2][3])
+    assert json.loads(transport.calls[-2][3])["processing_mode"] == "vectors_only"
     assert transport.files[ROOT_URI + "public/note.md"] == "note\n"
 
 

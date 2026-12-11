@@ -2,7 +2,7 @@
 
 [中文](ROADMAP.zh-CN.md)
 
-Vessel is at **0.12.0** (experimental). This page says where it is going. Dates are deliberately absent; order matters more than schedule.
+Vessel is at **0.12.1** (experimental). This page says where it is going. Dates are deliberately absent; order matters more than schedule.
 
 ```mermaid
 flowchart LR

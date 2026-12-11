@@ -176,7 +176,7 @@ def test_deepseek_cache_fallback_and_token_cost(monkeypatch: pytest.MonkeyPatch,
 
 
 def test_model_version_and_updates_preserve_history() -> None:
-    assert tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]["version"] == __version__ == "0.12.0"
+    assert tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]["version"] == __version__ == "0.12.1"
     updates = (ROOT / "UPDATES.md").read_text(encoding="utf-8")
     assert "## 0.10.0\n" in updates and "Your monthly allowance still applies." in updates
     assert "## 0.9.0\n" in updates and "## 0.8.0\n" in updates

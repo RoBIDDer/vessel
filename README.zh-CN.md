@@ -11,7 +11,7 @@
 </p>
 
 <p align="center">
-  <img alt="version" src="https://img.shields.io/badge/version-0.12.0-6366f1">
+  <img alt="version" src="https://img.shields.io/badge/version-0.12.1-6366f1">
   <img alt="status" src="https://img.shields.io/badge/status-experimental-f59e0b">
   <img alt="python" src="https://img.shields.io/badge/python-3.12-3776ab">
   <img alt="license" src="https://img.shields.io/badge/license-AGPL--3.0--or--later-16a34a">

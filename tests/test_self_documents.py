@@ -380,5 +380,5 @@ def test_fixed_recipient_and_public_context_target_guarantees(runtime: RuntimeFa
 def test_version_and_bot_update_entry() -> None:
     import tomllib
 
-    assert __version__ == tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]["version"] == "0.12.0"
+    assert __version__ == tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]["version"] == "0.12.1"
     assert "## 0.8.0\n" in (ROOT / "UPDATES.md").read_text(encoding="utf-8")

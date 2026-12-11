@@ -174,7 +174,7 @@ def test_dry_run_records_start_in_memory_without_writing(tmp_path: Path, existin
 
 def test_version_and_bot_update_entry() -> None:
     metadata = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
-    assert metadata["project"]["version"] == __version__ == "0.12.0"
+    assert metadata["project"]["version"] == __version__ == "0.12.1"
     updates = (ROOT / "UPDATES.md").read_text(encoding="utf-8")
     assert "## 0.8.0\n" in updates
     assert "Settlement reminders no longer ask you to summarize periods that ended before you first started." in updates

@@ -10,7 +10,7 @@ services:
   bot:
     build:
       context: /path/to/Vessel  # your checkout of this repository
-    image: vessel:0.12.0        # tag with the version you built
+    image: vessel:0.12.1        # tag with the version you built
     command: ["python", "-m", "vessel", "run", "--data", "/data"]
     env_file: ./secrets.env
     environment:

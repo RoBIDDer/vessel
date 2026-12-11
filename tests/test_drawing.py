@@ -566,6 +566,6 @@ def test_local_and_dry_run_skip_remote_index(runtime: RuntimeFactory, tmp_path: 
 
 
 def test_drawing_version_and_updates() -> None:
-    assert tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]["version"] == __version__ == "0.12.0"
+    assert tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]["version"] == __version__ == "0.12.1"
     updates = (ROOT / "UPDATES.md").read_text(encoding="utf-8")
     assert "## 0.8.0\n" in updates and "You will see each drawing" in updates and "`x_like` is gone" in updates

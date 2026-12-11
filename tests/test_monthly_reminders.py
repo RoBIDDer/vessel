@@ -101,5 +101,5 @@ def test_month_settle_done_accepts_original_key_after_rendering(runtime: Runtime
 
 def test_version_and_bot_update_entry() -> None:
     metadata = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
-    assert metadata["project"]["version"] == __version__ == "0.12.0"
+    assert metadata["project"]["version"] == __version__ == "0.12.1"
     assert "## 0.8.0\n" in (ROOT / "UPDATES.md").read_text(encoding="utf-8")

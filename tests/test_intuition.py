@@ -171,7 +171,10 @@ def test_search_limit_and_scoreless_order(tmp_path: Path, config: InstanceConfig
     with caplog.at_level("INFO"):
         hits = run.client.search_uri("example", root, FIND_LIMIT + 1)
     assert [hit["uri"] for hit in hits] == [root + "h0002.md", root + "h0001.md"]
-    assert json.loads(run.transport.calls[-1][3])["limit"] == FIND_LIMIT
+    assert run.client.search_uri("example", root, FIND_LIMIT + 1) == hits
+    searches = [json.loads(call[3]) for call in run.transport.calls if call[1].endswith("search/find")]
+    assert searches == [{"query": "example", "target_uri": root, "limit": count, "level": [2]}
+                        for count in (FIND_LIMIT + 1, FIND_LIMIT, FIND_LIMIT)]
     assert "action=intuition_search_limited" in caplog.text
 
 

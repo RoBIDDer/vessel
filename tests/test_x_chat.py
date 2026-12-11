@@ -134,7 +134,7 @@ def test_disabled_chat_never_imports_sdk_or_polls_private(tmp_path: Path, caplog
     caplog.set_level(logging.INFO)
     monkeypatch.delitem(sys.modules, "chat_xdk", raising=False)
     x = adapter(tmp_path, FakeTransport([]))
-    assert vessel.__version__ == "0.12.0" and "chat_xdk" not in sys.modules
+    assert vessel.__version__ == "0.12.1" and "chat_xdk" not in sys.modules
     assert x.conversation_tools() == []
     assert poll(x).events == () and not x.auth.transport.calls
     assert caplog.text.count("action=x_chat_disabled reason=no_keys") == 1
@@ -481,7 +481,7 @@ def test_no_legacy_dm_endpoints_in_adapter_and_version_is_packaged() -> None:
     for relative in ("vessel/adapters/x/adapter.py", "vessel/adapters/x/chat.py"):
         source = (ROOT / relative).read_text(encoding="utf-8")
         assert "/2/dm_events" not in source and "/2/dm_conversations/" not in source and "dm_billed" not in source
-    assert 'version = "0.12.0"' in (ROOT / "pyproject.toml").read_text(encoding="utf-8")
+    assert 'version = "0.12.1"' in (ROOT / "pyproject.toml").read_text(encoding="utf-8")
     assert 'chatxdk==0.7.13' in (ROOT / "pyproject.toml").read_text(encoding="utf-8")
     assert "## 0.8.0" in (ROOT / "UPDATES.md").read_text(encoding="utf-8")
 

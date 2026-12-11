@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "vessel"
-version = "0.12.0"
+version = "0.12.1"
 description = "An offline-first, pluggable LLM bot runtime"
 readme = "README.md"
 license = "AGPL-3.0-or-later"

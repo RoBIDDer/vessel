@@ -29,8 +29,10 @@ In outline, its README describes installing with `uv tool install openviking` an
 
 ## What Vessel needs from it
 
+- A server whose write endpoints accept `processing_mode` and whose search accepts `level` (needed since Vessel 0.12.1, developed against OpenViking 0.5.6). On a server that rejects them, writes stay unconfirmed and searching by meaning fails.
 - A user and API key whose root holds this bot only (one root per bot). Use a user key, not the root key: the root key cannot read or write memories.
 - Enable memory extraction on the account if you want dreaming.
+- Vessel writes without asking the server for summaries, so the language model is used mainly for memory extraction while dreaming; deleting a file can still make the server update its folder's summary.
 - The server address and the key, passed to Vessel through `secrets.env` and the compose file (`VESSEL_INSTANCE_URI` points at the bot's root, for example `viking://user/example/resources/`).
 
 The exact variable names and the upload step are in [Deployment](deployment.md), sections 2 to 4.

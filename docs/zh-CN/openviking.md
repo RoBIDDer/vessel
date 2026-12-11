@@ -29,8 +29,10 @@ OpenViking 是独立项目，有自己的许可证和文档，Vessel 不包含�
 
 ## Vessel 需要它提供什么
 
+- OpenViking 的写入接口支持 `processing_mode`、搜索接口支持 `level`（Vessel 0.12.1 起需要，按 OpenViking 0.5.6 开发）。服务端不认识它们时，写入得不到确认，按意思搜索会失败。
 - 一个用户和 API Key，其根目录只放这一个 Bot（一个 Bot 一个根）。用用户密钥，不要用 root 密钥：root 密钥不能读写记忆。
 - 想用做梦，需要在该账号上开启记忆提取。
+- Vessel 写入时不让服务端生成摘要，所以语言模型主要用在做梦时提取记忆；删除文件时，服务端仍可能更新所在文件夹的摘要。
 - 服务地址和密钥通过 `secrets.env` 和 compose 文件交给 Vessel（`VESSEL_INSTANCE_URI` 指向 Bot 的根，例如 `viking://user/example/resources/`）。
 
 具体变量名和上传步骤见[部署](deployment.md)第 2 到 4 节。

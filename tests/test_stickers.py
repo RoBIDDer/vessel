@@ -227,7 +227,7 @@ def test_ov_sticker_search_uses_index_and_never_falls_back(stickers: SimpleNames
                    {"uri": root + legacy["id"] + ".md"}, {"uri": root + item["id"] + ".md", "abstract": "wrong"}]
     result = core(run, "sticker_search", query="cat")
     assert result.data == [{"id": item["id"], "name": "wave", "shows": "A cat waves", "use_when": "Greeting someone"}]
-    assert json.loads(server.calls[-1][3]) == {"query": "cat", "target_uri": root, "limit": 5}
+    assert json.loads(server.calls[-1][3]) == {"query": "cat", "target_uri": root, "limit": 5, "level": [2]}
     server.failures[("POST", "search/find")] = 1
     assert core(run, "sticker_search", query="cat").error
 
@@ -626,7 +626,7 @@ def test_intuition_uses_card_order_and_scene_counts(stickers: SimpleNamespace, t
     assert text.index("A sticker comes to mind: hello — use when Greeting someone") < text.index("A sticker comes to mind: wave")
     assert intuition.scene(Scope("main"), events)["stickers"] == 3
     searches = [json.loads(call[3]) for call in run.transport.calls if call[1].endswith("search/find")]
-    assert searches == [{"query": ("cat" * 500)[:1000], "target_uri": root, "limit": 3}]
+    assert searches == [{"query": ("cat" * 500)[:1000], "target_uri": root, "limit": 3, "level": [2]}]
     count = len(run.transport.calls)
     intuition.recall["scenes"]["main"]["stickers"] = 0
     intuition.recall["scenes"]["main_mentions"]["stickers"] = 0
@@ -714,7 +714,7 @@ def test_prices_are_configurable_and_version_updates_are_current(tmp_path: Path,
     assert "$" not in specs["image_view"].description and "tokens cost money" in specs["image_view"].description
     assert all("Free" in specs[name].description for name in ("sticker_search", "drawing_name", "sticker_save"))
     assert "copyright" in specs["sticker_save"].description and "privacy" in specs["sticker_save"].description
-    assert tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]["version"] == __version__ == "0.12.0"
+    assert tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]["version"] == __version__ == "0.12.1"
     assert "## 0.9.0\n" in (ROOT / "UPDATES.md").read_text(encoding="utf-8")
 
 

@@ -108,11 +108,14 @@ class OpenVikingClient:
         if not isinstance(temporary, str) or not temporary:
             raise MemoryUnavailable("Image upload was not confirmed")
         self._decode(self._request("POST", "resources", {"temp_file_id": temporary,
-                     "to": self.root_uri + "media/" + directory + "/" + identity, "wait": False}))
+                     "to": self.root_uri + "media/" + directory + "/" + identity, "wait": False,
+                     "processing_mode": "vectors_only"}))
 
     def write_text(self, uri: str, text: str, *, index: bool = True) -> bool:
         values: Json = {"uri": uri, "content": text, "mode": "replace", "wait": False}
-        if not index:
+        if index:
+            values["processing_mode"] = "vectors_only"
+        else:
             values["defer_processing"] = True
         self._decode(self._request("POST", "content/write", values))
         return self.read_text(uri) == text
@@ -138,7 +141,7 @@ class OpenVikingClient:
         if limit <= 0:
             return []
         count = min(limit, self._find_limit) if self._find_limit is not None else limit
-        response = self._request("POST", "search/find", {"query": query, "target_uri": target_uri, "limit": count})
+        response = self._request("POST", "search/find", {"query": query, "target_uri": target_uri, "limit": count, "level": [2]})
         if response.status == 422:
             # Learn the server's real API ceiling from its validation response.
             try:
@@ -149,7 +152,7 @@ class OpenVikingClient:
                         self._find_limit = count = ceiling
                         break
                 if count < limit:
-                    response = self._request("POST", "search/find", {"query": query, "target_uri": target_uri, "limit": count})
+                    response = self._request("POST", "search/find", {"query": query, "target_uri": target_uri, "limit": count, "level": [2]})
             except (ValueError, TypeError, AttributeError):
                 raise MemoryUnavailable("Memory is temporarily unavailable") from None
         if count < limit:
@@ -224,7 +227,7 @@ class OpenVikingMemory(OpenVikingClient):
         successes = 0
         for prefix in prefixes:
             for operation in ("find", "grep"):
-                values = ({"query": query, "limit": 8, "target_uri": self.root_uri + prefix} if operation == "find"
+                values = ({"query": query, "limit": 8, "target_uri": self.root_uri + prefix, "level": [2]} if operation == "find"
                           else {"uri": self.root_uri + prefix, "pattern": re.escape(query)})
                 try:
                     data = self._decode(self._request("POST", "search/" + operation, values))

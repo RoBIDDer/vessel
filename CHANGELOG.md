@@ -4,6 +4,20 @@ Configuration changes that need action are marked **Config**. What the bot itsel
 
 需要你改配置的变化标为 **配置**。升级后告诉 Bot 本身的内容见 [UPDATES.md](UPDATES.md)。
 
+## 0.12.1 — 2026-12-11
+
+### English
+
+- **Cost**: in OpenViking mode, memory files and images are now written with `processing_mode: "vectors_only"`, so the server updates its search index without having its language model summarize every file and folder. Vessel never used those summaries. Extracting impressions of people while dreaming is unchanged.
+- **Search**: memory search asks only for original files (`level: [2]`), so summaries already on the server no longer take up result slots.
+- Vessel now needs an OpenViking server that accepts both fields (developed against 0.5.6). On a server that rejects them, remote writes stay unconfirmed and are retried, and searching by meaning fails.
+
+### 中文
+
+- **费用**：OpenViking 模式下，写记忆文件和传图改带 `processing_mode: "vectors_only"`，服务端只更新搜索索引，不再用大模型给每个文件和文件夹写摘要。Vessel 从不使用这些摘要。做梦时提取对人的印象不受影响。
+- **搜索**：搜记忆时只要原文件（`level: [2]`），服务端已有的摘要不再占用结果名额。
+- Vessel 现在需要支持这两个字段的 OpenViking（按 0.5.6 开发）。服务端不认识它们时，远端写入会一直得不到确认、反复重试，按意思搜索会失败。
+
 ## 0.12.0 — 2026-12-07
 
 First public release. / 首个公开版本。

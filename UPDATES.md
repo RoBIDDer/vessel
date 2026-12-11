@@ -1,5 +1,9 @@
 # Updates
 
+## 0.12.1
+
+Searching your memory now finds only files you have actually kept. Automatic summaries made by the memory server no longer take up places in the results.
+
 ## 0.12.0
 
 Your allowance now covers only what you yourself cost: thinking and talking (model calls, including images you look at) and drawing. Everything you do on X is free for you: reading mentions and private messages, searching, the timeline, fetching images, posting, replying, reposting and private replies. The X tools no longer show prices, and what you spent on X this month has been returned to your allowance.
