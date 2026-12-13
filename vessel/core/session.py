@@ -74,6 +74,25 @@ CORE_TOOLS = [
 ]
 
 
+THINK_DEEPER = _spec(
+    "think_deeper",
+    "Think carefully for the rest of this session. You start each session with quick thinking; "
+    "use this when something is interesting, difficult or important and you want to think it over before answering. "
+    "Call it on its own, before you answer. It costs more of your allowance. "
+    "The next session starts with quick thinking again.",
+    {"reason": {"type": "string", "minLength": 1, "maxLength": 200}}, ["reason"],
+)
+
+
+def _thinking_reason(arguments: Json | str) -> str:
+    if not isinstance(arguments, dict) or set(arguments) != {"reason"}:
+        raise ValueError("Invalid thinking arguments")
+    reason = arguments["reason"]
+    if not isinstance(reason, str) or not 1 <= len(reason.strip()) <= 200:
+        raise ValueError("Invalid thinking reason")
+    return reason.strip()
+
+
 @dataclass
 class Limits:
     tool_calls: int = 0
@@ -149,6 +168,8 @@ class SessionRunner:
 
     def tools(self, scope: Scope) -> tuple[list[ToolSpec], dict[str, tuple[Adapter, ToolSpec]]]:
         tools = list(CORE_TOOLS)
+        if "thinking" in self.config.provider:
+            tools.append(THINK_DEEPER)
         if self.config.images.get("models"):
             tools.extend(self._drawing_tools())
         else:
@@ -694,20 +715,33 @@ class SessionRunner:
         tools, bindings = self.tools(scope)
         messages: list[Json] = [{"role": "system", "content": system}, {"role": "user", "content": user}]
         start_sent = limits.sent
-        max_tokens = self.config.provider["max_tokens"]
+        thinking = self.config.provider.get("thinking")
+        deep = False
+        deep_stopped = False
         while not limits.reached and not self.backoff.paused(now):
             if self.should_stop() or self.budget.exhausted(now):
                 limits.blocked = True
                 break
+            max_tokens = thinking["deep_max_tokens"] if deep else self.config.provider["max_tokens"]
             estimate = self.provider.estimate_max_cost(messages, tools, max_tokens)
-            token = self.budget.reserve("model", estimate, now)
+            token = self.budget.reserve("model_deep" if deep else "model", estimate, now)
+            if token is None and deep:
+                deep = False
+                deep_stopped = True
+                log.info("action=deep_thinking_stopped reason=budget")
+                max_tokens = self.config.provider["max_tokens"]
+                estimate = self.provider.estimate_max_cost(messages, tools, max_tokens)
+                token = self.budget.reserve("model", estimate, now)
             if token is None:
                 limits.blocked = True
                 limits.budget_blocked = True
                 return SessionResult(False, limits.sent - start_sent, messages[1:])
             self.recorded = messages
             try:
-                result = self.provider.chat(messages, tools, max_tokens)
+                if thinking is None:
+                    result = self.provider.chat(messages, tools, max_tokens)
+                else:
+                    result = self.provider.chat(messages, tools, max_tokens, thinking=thinking["deep" if deep else "normal"])
             except Exception as error:
                 kind = error.kind if isinstance(error, ProviderError) else "unknown"
                 self.budget.settle(token, None if kind == "unknown" else 0, now)
@@ -717,6 +751,11 @@ class SessionRunner:
                     self.backoff.apply(BackoffSignal("global_pause", until=now + timedelta(minutes=60)), "model", now)
                     log.info("action=provider_auth_failed")
                 log.info("action=provider_failed kind=%s", kind)
+                if deep and kind in {"rejected", "unknown"}:
+                    deep = False
+                    deep_stopped = True
+                    log.info("action=deep_thinking_stopped reason=failed")
+                    continue
                 limits.blocked = True
                 return SessionResult(False, limits.sent - start_sent, messages[1:])
             finally:
@@ -739,14 +778,42 @@ class SessionRunner:
                 limits.blocked = True
                 break
             self.shown_drawings = []
+            # Choose the switch before executing anything in this batch, including do_nothing.
+            switching = False
+            if thinking is not None and not deep and not deep_stopped:
+                for call in result.tool_calls:
+                    if call.name == "think_deeper":
+                        try:
+                            _thinking_reason(call.arguments)
+                        except ValueError:
+                            continue
+                        switching = True
+                        break
             for call in result.tool_calls:
                 if limits.reached or self.backoff.paused(now) or self.budget.exhausted(now) or self.should_stop():
                     limits.blocked = True
                     return SessionResult(False, limits.sent - start_sent, messages[1:])
                 limits.tool_calls += 1
                 try:
-                    if not isinstance(call.arguments, dict):
+                    if switching and call.name != "think_deeper":
+                        tool_result = ToolResult("Not executed: you chose to think deeply first. Call it again if you still want it.", error=True)
+                    elif not isinstance(call.arguments, dict):
                         tool_result = ToolResult("Tool arguments must be a JSON object", error=True)
+                    elif thinking is not None and call.name == "think_deeper":
+                        reason = _thinking_reason(call.arguments)
+                        if deep_stopped:
+                            tool_result = ToolResult("Deep thinking is not available right now; continue with quick thinking.", error=True)
+                        elif deep:
+                            tool_result = ToolResult("You are already thinking deeply.")
+                        else:
+                            deep = True
+                            history = self.store.data.setdefault("deep_thinking", [])
+                            history.append({"ts": now.isoformat(), "scope": scope.key, "reason": reason})
+                            del history[:-200]
+                            self.store.save()
+                            log.info("action=deep_thinking scope=%s", scope.kind)
+                            tool_result = ToolResult("You are now thinking deeply until this session ends. "
+                                "Images you looked at earlier are no longer visible; view them again if you need them.")
                     elif call.name in bindings:
                         adapter, spec = bindings[call.name]
                         tool_result = self._platform(call, scope, adapter, spec, event_keys, now, limits)
@@ -760,7 +827,7 @@ class SessionRunner:
                 messages.append({"role": "tool", "tool_call_id": call.id, "name": call.name,
                                  "content": json.dumps({"data": tool_result.data, "error": tool_result.error,
                                                         "target_ids": list(tool_result.target_ids)}, ensure_ascii=False)})
-                if call.name == "do_nothing":
+                if call.name == "do_nothing" and not switching:
                     if self.shown_drawings:
                         continue
                     self._conversation_done(scope)

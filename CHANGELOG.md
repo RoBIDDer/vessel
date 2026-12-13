@@ -4,6 +4,26 @@ Configuration changes that need action are marked **Config**. What the bot itsel
 
 需要你改配置的变化标为 **配置**。升级后告诉 Bot 本身的内容见 [UPDATES.md](UPDATES.md)。
 
+## 0.13.0 — 2026-12-11
+
+### English
+
+- **Thinking depth**: with `provider.thinking` configured, every session starts with quick thinking and the bot switches itself to deep thinking with the new `think_deeper` tool when something is interesting, difficult or important. The rest of that session is deep; the next one starts quick again. Same model throughout. See [Thinking depth](docs/en/how-it-works.md#thinking-depth).
+- If the allowance cannot cover a deep call, or a deep call fails, the session goes on with quick thinking.
+- The ledger shows deep calls as "deep thinking". The bot's reasons for switching are kept in `state.json` for the owner.
+- **Config** (optional): `provider.thinking: {normal: low, deep: high, deep_max_tokens: 8192}`, for the `openai_responses` and `gemini` protocols. Without it nothing changes. Deep calls can take minutes; raise `timeout_seconds`.
+- `vessel check` calls both levels when they are configured.
+- **Fix**: the test image of `vessel check` is now 64×64; xAI rejects images under 512 pixels.
+
+### 中文
+
+- **思考深度**：配置了 `provider.thinking` 时，每个会话从快速思考开始；遇到有意思、有难度或要紧的事，Bot 自己用新工具 `think_deeper` 换成深度思考。这个会话剩下的部分都深想，下个会话又从快速思考开始。始终是同一个模型。见[思考深度](docs/zh-CN/how-it-works.md#思考深度)。
+- 零花钱不够深想，或深想调用失败，会话就退回快速思考继续。
+- 账本里深想的花费单列为 "deep thinking"。Bot 换档的理由记在 `state.json` 里给主人看。
+- **配置**（可选）：`provider.thinking: {normal: low, deep: high, deep_max_tokens: 8192}`，支持 `openai_responses` 和 `gemini` 两种协议。不写就和以前一样。深想可能要几分钟，请调大 `timeout_seconds`。
+- 配置后，`vessel check` 会把两档都调用一遍。
+- **修复**：`vessel check` 的测试图改为 64×64；xAI 拒绝少于 512 像素的图片。
+
 ## 0.12.1 — 2026-12-11
 
 ### English

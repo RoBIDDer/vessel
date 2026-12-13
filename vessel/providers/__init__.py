@@ -2,13 +2,10 @@
 
 from __future__ import annotations
 
-from vessel.config import resolve_secret
+from vessel.config import VENDOR_PROTOCOLS, resolve_secret
 from vessel.http import Transport
 from vessel.interfaces import Provider
 from vessel.types import Json
-
-VENDOR_PROTOCOLS = {"openai": "openai_responses", "xai": "openai_responses",
-                    "anthropic": "anthropic_messages", "google": "gemini"}
 
 
 def build_provider(config: Json, transport: Transport | None = None) -> Provider:

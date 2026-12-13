@@ -17,7 +17,8 @@ from vessel.http import Transport  # Re-export the transport plugin contract.
 
 
 class Provider(Protocol):
-    def chat(self, messages: list[Json], tools: list[ToolSpec], max_tokens: int) -> ChatResult: ...
+    def chat(self, messages: list[Json], tools: list[ToolSpec], max_tokens: int, *,
+             thinking: str | None = None) -> ChatResult: ...
 
     def estimate_max_cost(self, messages: list[Json], tools: list[ToolSpec], max_tokens: int) -> float: ...
 

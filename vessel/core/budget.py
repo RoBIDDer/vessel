@@ -15,7 +15,7 @@ from vessel.types import Json, aware
 
 log = logging.getLogger(__name__)
 
-ALLOWANCE_POOLS = frozenset({"model", "provider", "draw"})
+ALLOWANCE_POOLS = frozenset({"model", "model_deep", "provider", "draw"})
 
 
 def is_allowance_pool(pool: str) -> bool:
@@ -154,7 +154,8 @@ class Budget:
         for category, amount in data["spent"].items():
             if not is_allowance_pool(category):
                 continue
-            label = "model" if category == "provider" else (f"{category} (other)" if "_" not in category and category != "model" else category)
+            label = {"provider": "model", "model_deep": "deep thinking"}.get(category,
+                f"{category} (other)" if "_" not in category and category != "model" else category)
             item = categories.setdefault(label, {"amount": Decimal(0), "count": 0})
             item["amount"] += money(amount)
             item["count"] += data.get("counts", {}).get(category, 0)
@@ -176,7 +177,7 @@ def render_budget(view: Json) -> str:
     for name, item in sorted(view["categories"].items(), key=lambda pair: (-pair[1]["amount"], pair[0])):
         count = item["count"]
         suffix = f" ({count})"
-        if name == "model":
+        if name in {"model", "deep thinking"}:
             average = item["amount"] / count if count else Decimal(0)
             suffix = f" ({count} calls, avg {format_money(average)})"
         categories.append(f"{name} {format_money(item['amount'])}{suffix}")

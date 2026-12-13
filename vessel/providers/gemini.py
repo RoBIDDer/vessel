@@ -21,7 +21,8 @@ def schema(value: Any) -> Any:
 class GeminiProvider(BaseProvider):
     protocol = "gemini"
 
-    def chat(self, messages: list[Json], tools: list[ToolSpec], max_tokens: int) -> ChatResult:
+    def chat(self, messages: list[Json], tools: list[ToolSpec], max_tokens: int, *,
+             thinking: str | None = None) -> ChatResult:
         contents: list[Json] = []
         original_ids: dict[str, str] = {}
         previous_tool = False
@@ -60,6 +61,8 @@ class GeminiProvider(BaseProvider):
             previous_tool = role == "tool"
         body = {"systemInstruction": {"parts": [{"text": messages[0]["content"]}]}, "contents": contents,
                 "generationConfig": {"maxOutputTokens": max_tokens}}
+        if thinking is not None:
+            body["generationConfig"]["thinkingConfig"] = {"thinkingLevel": thinking}
         if tools:
             body["tools"] = [{"functionDeclarations": [{"name": tool.name, "description": tool.description,
                                                         "parameters": schema(tool.parameters)} for tool in tools]}]

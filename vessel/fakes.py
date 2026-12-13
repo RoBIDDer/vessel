@@ -18,15 +18,18 @@ class FakeProvider:
         self.script = deque(script or [])
         self.estimate = estimate
         self.calls: list[tuple[list[Json], list[ToolSpec], int]] = []
+        self.thinking_calls: list[str | None] = []
         self.before_chat = before_chat
 
     def estimate_max_cost(self, messages: list[Json], tools: list[ToolSpec], max_tokens: int) -> float:
         return self.estimate
 
-    def chat(self, messages: list[Json], tools: list[ToolSpec], max_tokens: int) -> ChatResult:
+    def chat(self, messages: list[Json], tools: list[ToolSpec], max_tokens: int, *,
+             thinking: str | None = None) -> ChatResult:
         if self.before_chat:
             self.before_chat()
         self.calls.append((deepcopy(messages), list(tools), max_tokens))
+        self.thinking_calls.append(thinking)
         result = self.script.popleft() if self.script else ChatResult()
         if isinstance(result, Exception):
             raise result

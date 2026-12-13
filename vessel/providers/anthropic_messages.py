@@ -9,7 +9,10 @@ from vessel.types import ChatResult, Json, ToolCall, ToolSpec, Usage
 class AnthropicMessagesProvider(BaseProvider):
     protocol = "anthropic_messages"
 
-    def chat(self, messages: list[Json], tools: list[ToolSpec], max_tokens: int) -> ChatResult:
+    def chat(self, messages: list[Json], tools: list[ToolSpec], max_tokens: int, *,
+             thinking: str | None = None) -> ChatResult:
+        if thinking is not None:
+            raise ValueError("Thinking is unsupported for this provider protocol")
         translated: list[Json] = []
         previous_tool = False
         for message in messages:

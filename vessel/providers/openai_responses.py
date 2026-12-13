@@ -9,7 +9,8 @@ from vessel.types import ChatResult, Json, ToolCall, ToolSpec, Usage
 class OpenAIResponsesProvider(BaseProvider):
     protocol = "openai_responses"
 
-    def chat(self, messages: list[Json], tools: list[ToolSpec], max_tokens: int) -> ChatResult:
+    def chat(self, messages: list[Json], tools: list[ToolSpec], max_tokens: int, *,
+             thinking: str | None = None) -> ChatResult:
         inputs: list[Json] = []
         for message in messages:
             role = message["role"]
@@ -29,6 +30,8 @@ class OpenAIResponsesProvider(BaseProvider):
                                "output": message["content"]})
         body = {"model": self.model, "instructions": messages[0]["content"], "input": inputs,
                 "max_output_tokens": max_tokens, "store": False, "include": ["reasoning.encrypted_content"]}
+        if thinking is not None:
+            body["reasoning"] = {"effort": thinking}
         if tools:
             body["tools"] = [{"type": "function", "name": tool.name, "description": tool.description,
                               "parameters": tool.parameters} for tool in tools]

@@ -93,11 +93,21 @@ def check_model(provider: Provider, config: InstanceConfig, data_dir: Path, now:
          'Call check_echo with text "ok", then reply with the single word OK after receiving the tool result.'},
         {"role": "user", "content": "ping" if skip_replay else 'Call check_echo with text "ok".'},
     ]
-    max_tokens = config.provider["max_tokens"]
-    for step in range(1 if skip_replay else 2):
+    thinking = config.provider.get("thinking")
+    standalone = skip_replay
+    for step in range(2 if thinking is not None or not skip_replay else 1):
+        if step == 1 and standalone:
+            tools = []
+            messages = [{"role": "system", "content": "Reply with the single word OK."},
+                        {"role": "user", "content": "ping"}]
+        max_tokens = thinking["deep_max_tokens"] if thinking is not None and step == 1 else config.provider["max_tokens"]
+        level = thinking["deep" if step == 1 else "normal"] if thinking is not None else None
         estimate = provider.estimate_max_cost(messages, tools, max_tokens)
         try:
-            result = provider.chat(messages, tools, max_tokens)
+            if thinking is None:
+                result = provider.chat(messages, tools, max_tokens)
+            else:
+                result = provider.chat(messages, tools, max_tokens, thinking=level)
         except Exception as error:
             amount = estimate if not isinstance(error, ProviderError) or error.kind == "unknown" else 0
             record_check_cost(data_dir, now, amount)
@@ -106,18 +116,26 @@ def check_model(provider: Provider, config: InstanceConfig, data_dir: Path, now:
         amount = estimate if result.cost_usd is None else result.cost_usd
         record_check_cost(data_dir, now, amount)
         usage = result.usage
+        thinking_label = f"thinking={level} " if thinking is not None else ""
         print(f"Model: protocol={getattr(provider, 'protocol', 'fake')} model={config.provider.get('model', 'fake')} "
+              f"{thinking_label}"
               f"input={usage.input_tokens} output={usage.output_tokens} cached={usage.cached_tokens} "
               f"reasoning={usage.reasoning_tokens} cache_write={usage.cache_write_tokens} "
               f"cost={format_money(amount)} cost_source={result.cost_source}")
         if step == 1:
-            print("Replay: passed")
+            if not standalone:
+                print("Replay: passed")
             return True
         if skip_replay:
             print("Replay: skipped")
+            if thinking is not None:
+                continue
             return True
         if not result.tool_calls:
             print("Replay: not verified (the model made no tool call)")
+            if thinking is not None:
+                standalone = True
+                continue
             return True
         if any(call.name != "check_echo" or call.arguments != {"text": "ok"} for call in result.tool_calls):
             print("Replay: failed (invalid tool call)")
@@ -134,8 +152,8 @@ def check_image_png() -> bytes:
     def chunk(kind: bytes, data: bytes) -> bytes:
         return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
 
-    pixels = (b"\0" + b"\xff\0\0" * 16) * 16
-    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", 16, 16, 8, 2, 0, 0, 0))
+    pixels = (b"\0" + b"\xff\0\0" * 64) * 64
+    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", 64, 64, 8, 2, 0, 0, 0))
             + chunk(b"IDAT", zlib.compress(pixels)) + chunk(b"IEND", b""))
 
 
@@ -149,7 +167,10 @@ def check_image(provider: Provider, config: InstanceConfig, data_dir: Path, now:
     max_tokens = config.provider["max_tokens"]
     estimate = provider.estimate_max_cost(messages, [], max_tokens)
     try:
-        result = provider.chat(messages, [], max_tokens)
+        if "thinking" in config.provider:
+            result = provider.chat(messages, [], max_tokens, thinking=config.provider["thinking"]["normal"])
+        else:
+            result = provider.chat(messages, [], max_tokens)
     except Exception as error:
         amount = estimate if not isinstance(error, ProviderError) or error.kind == "unknown" else 0
         record_check_cost(data_dir, now, amount)

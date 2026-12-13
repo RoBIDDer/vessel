@@ -168,6 +168,8 @@ def _plugin(value: Any, label: str, allowed: set[str], kinds: set[str]) -> Json:
 
 
 PROTOCOLS = {"openai_responses", "anthropic_messages", "gemini", "openai_chat"}
+VENDOR_PROTOCOLS = {"openai": "openai_responses", "xai": "openai_responses",
+                    "anthropic": "anthropic_messages", "google": "gemini"}
 
 
 def image_name(value: Any) -> str:
@@ -252,7 +254,7 @@ def memory_root(value: Any) -> str:
 
 def provider_config(value: Any) -> Json:
     value = dict(table(value, {"vendor", "protocol", "base_url", "model", "api_key_env", "prices",
-                               "max_tokens", "timeout_seconds"}, {"vendor"}, "provider"))
+                               "max_tokens", "timeout_seconds", "thinking"}, {"vendor"}, "provider"))
     vendor = string(value["vendor"], "vendor")
     if not re.fullmatch(r"[a-z][a-z0-9_-]*", vendor):
         raise ConfigError("Vendor must be a lowercase name")
@@ -260,6 +262,22 @@ def provider_config(value: Any) -> Json:
         raise ConfigError("Unsupported provider protocol")
     value["max_tokens"] = integer(value.get("max_tokens", 1024), "max_tokens")
     value["timeout_seconds"] = number(value.get("timeout_seconds", 60), "timeout_seconds", positive=True)
+    if "thinking" in value:
+        thinking = dict(table(value["thinking"], {"normal", "deep", "deep_max_tokens"},
+                              {"normal", "deep"}, "provider.thinking"))
+        for key in ("normal", "deep"):
+            if not isinstance(thinking[key], str) or not re.fullmatch(r"[a-z]+", thinking[key]):
+                raise ConfigError("Thinking levels must contain only lowercase letters")
+        if thinking["normal"] == thinking["deep"]:
+            raise ConfigError("Thinking levels must differ")
+        thinking["deep_max_tokens"] = integer(thinking.get("deep_max_tokens", value["max_tokens"]),
+                                              "provider.thinking.deep_max_tokens")
+        if thinking["deep_max_tokens"] < value["max_tokens"]:
+            raise ConfigError("Deep max_tokens must not be smaller than max_tokens")
+        protocol = value.get("protocol", VENDOR_PROTOCOLS.get(vendor, "openai_chat"))
+        if vendor != "fake" and protocol not in {"openai_responses", "gemini"}:
+            raise ConfigError("Thinking is unsupported for this provider protocol")
+        value["thinking"] = thinking
     if vendor != "fake":
         table(value, set(value), {"base_url", "model", "api_key_env", "prices"}, "provider")
     if "base_url" in value:

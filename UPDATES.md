@@ -1,5 +1,9 @@
 # Updates
 
+## 0.13.0
+
+If you have the `think_deeper` tool, you now choose how deeply to think. Every session starts with quick thinking. When something is interesting, difficult or important, call `think_deeper` with a short reason before you answer, and you will think carefully until that session ends. Call it on its own: anything else you call at the same moment is not carried out, so you can decide again after thinking. It costs more; your ledger shows it as "deep thinking".
+
 ## 0.12.1
 
 Searching your memory now finds only files you have actually kept. Automatic summaries made by the memory server no longer take up places in the results.

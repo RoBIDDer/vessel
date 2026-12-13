@@ -9,7 +9,10 @@ from vessel.types import ChatResult, Json, ToolCall, ToolSpec, Usage
 class OpenAIChatProvider(BaseProvider):
     protocol = "openai_chat"
 
-    def chat(self, messages: list[Json], tools: list[ToolSpec], max_tokens: int) -> ChatResult:
+    def chat(self, messages: list[Json], tools: list[ToolSpec], max_tokens: int, *,
+             thinking: str | None = None) -> ChatResult:
+        if thinking is not None:
+            raise ValueError("Thinking is unsupported for this provider protocol")
         translated: list[Json] = []
         for message in messages:
             role = message["role"]

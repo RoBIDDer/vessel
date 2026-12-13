@@ -77,9 +77,9 @@ def test_platform_reservation_is_allowed_when_allowance_is_exhausted(
     assert spent["counts"] == {"x_poll": 1} and budget.remaining(NOW) == 0
 
 
-@pytest.mark.parametrize("pool", ["model", "provider", "draw"])
+@pytest.mark.parametrize("pool", ["model", "model_deep", "provider", "draw"])
 def test_only_allowance_pools_reserve_and_charge_the_ceiling(tmp_path: Path, pool: str) -> None:
-    assert ALLOWANCE_POOLS == {"model", "provider", "draw"} and is_allowance_pool(pool)
+    assert ALLOWANCE_POOLS == {"model", "model_deep", "provider", "draw"} and is_allowance_pool(pool)
     budget = Budget(StateStore(tmp_path), 1, ZoneInfo("UTC"))
     token = budget.reserve(pool, 0.4, NOW)
     assert token is not None and "platform" not in budget.current(NOW)["reservations"][token]

@@ -88,6 +88,12 @@ Relevant summaries automatically appear in ## Memory from the current person's u
 
 (For anyone other than the owner: "This is a private conversation." and no "and private/".)
 
+With [`provider.thinking`](configuration.md#provider) configured, one line is added before "The budget covers …":
+
+```text
+You start each session with quick thinking. When something is interesting, difficult or important and you want to think it over, call think_deeper before you answer; it lasts until the session ends and costs more of your allowance.
+```
+
 ## Tools
 
 | Tool | Where | Cost |
@@ -96,6 +102,7 @@ Relevant summaries automatically appear in ## Memory from the current person's u
 | `settle_done` | all sessions | free |
 | `do_nothing` | all sessions | free |
 | `next_wake` | main | free |
+| `think_deeper` | all sessions, when `provider.thinking` is configured | the model calls after it cost more |
 | `x_post`, `x_reply`, `x_repost` | main | X API, outside the allowance |
 | `x_read_timeline`, `x_search` | main | X API, outside the allowance |
 | `x_dm_open` | main | X API, outside the allowance (one event at a time, at most one request a second) |
@@ -107,6 +114,16 @@ Relevant summaries automatically appear in ## Memory from the current person's u
 | `sticker_save` | all sessions | free |
 
 The allowance covers only what the model itself costs: model calls (conversation and thinking, including image input) and drawing. Every X API call, reading or writing, is outside it: the X tools state no price, and their costs are recorded in `state.json` under `platform_spend` (by month and tool) without being shown to the bot. There is no monthly cap on X spending other than your X balance.
+
+## Thinking depth
+
+With [`provider.thinking`](configuration.md#provider) configured, the bot decides how deeply to think. The model stays the same; only its thinking level changes.
+
+- Every session, the main one and each private conversation, starts at the `normal` level.
+- The bot calls `think_deeper` with a short reason. Every later model call in that session uses the `deep` level; the next session starts at `normal` again.
+- Other tools called together with `think_deeper` are not carried out, so nothing is sent before it has thought. The bot is told so and can call them again.
+- If the allowance cannot cover a deep call, or a deep call fails, the session goes on at `normal` and cannot switch again. A failed call whose outcome is unknown is charged at its full reservation.
+- The ledger lists deep calls separately as "deep thinking". The last 200 switches (time, session, reason) are in `state.json` under `deep_thinking`, for the owner; the bot does not see them, and reasons may mention private conversations.
 
 ## Memory
 

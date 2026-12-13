@@ -88,6 +88,12 @@ Relevant summaries automatically appear in ## Memory from the current person's u
 
 （主人以外的人：第一行是 "This is a private conversation."，并且没有 "and private/"。）
 
+配置了 [`provider.thinking`](configuration.md#provider) 时，"The budget covers …" 前面会多一行：
+
+```text
+You start each session with quick thinking. When something is interesting, difficult or important and you want to think it over, call think_deeper before you answer; it lasts until the session ends and costs more of your allowance.
+```
+
 ## 工具
 
 | 工具 | 在哪里 | 费用 |
@@ -96,6 +102,7 @@ Relevant summaries automatically appear in ## Memory from the current person's u
 | `settle_done` | 所有会话 | 免费 |
 | `do_nothing` | 所有会话 | 免费 |
 | `next_wake` | 主会话 | 免费 |
+| `think_deeper` | 所有会话（配置了 `provider.thinking` 时） | 之后的模型调用更贵 |
 | `x_post`、`x_reply`、`x_repost` | 主会话 | X API，不占零花钱 |
 | `x_read_timeline`、`x_search` | 主会话 | X API，不占零花钱 |
 | `x_dm_open` | 主会话 | X API，不占零花钱（一条一条读，每秒最多一次请求） |
@@ -107,6 +114,16 @@ Relevant summaries automatically appear in ## Memory from the current person's u
 | `sticker_save` | 所有会话 | 免费 |
 
 零花钱只算模型本身的花费：模型调用（对话、思考，包括输入的图片）和画图。所有 X API 调用，不论读还是写，都不占零花钱：X 工具不标价，费用按月、按工具记在 `state.json` 的 `platform_spend` 里，不给 Bot 看。X 的花费除了你的 X 余额，没有月度上限。
+
+## 思考深度
+
+配置了 [`provider.thinking`](configuration.md#provider) 时，Bot 自己决定想多深。模型不变，变的只是思考档位。
+
+- 每个会话（主会话和每个私聊）都从 `normal` 档开始。
+- Bot 调用 `think_deeper` 并写一句理由，这个会话之后的模型调用都用 `deep` 档；下个会话又从 `normal` 开始。
+- 和 `think_deeper` 同时调用的其他工具不会执行，所以没想清楚之前什么都不会发出去。Bot 会被告知，需要的话可以再调用一次。
+- 零花钱不够深想，或深想调用失败，会话就退回 `normal` 继续，并且不能再换。结果不明的失败调用按预留的全额记账。
+- 账本里深想的花费单列为 "deep thinking"。最近 200 次换档（时间、会话、理由）记在 `state.json` 的 `deep_thinking` 里给主人看；Bot 看不到，理由里可能提到私聊内容。
 
 ## 记忆
 

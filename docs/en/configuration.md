@@ -62,6 +62,7 @@ provider:
   prices: {in_per_mtok: 3, out_per_mtok: 15, cached_per_mtok: 0.3, cache_write_per_mtok: 3.75}
   max_tokens: 2048                   # default 1024
   timeout_seconds: 60                # default 60
+  # thinking: {normal: low, deep: high, deep_max_tokens: 8192}   # optional; see below
 ```
 
 | `vendor` | Default `protocol` |
@@ -77,6 +78,7 @@ provider:
 - `base_url` must be `https://`, or `http://` for `localhost`, `127.0.0.1`, `::1` and `host.docker.internal` (local model servers).
 - `prices` are US dollars per million tokens. `cached_per_mtok` and `cache_write_per_mtok` default to `in_per_mtok`. When the vendor reports the actual cost in its response, that amount is used instead.
 - `max_tokens` is the output limit per call. Before each call the full cost of that many output tokens is reserved from the budget. Some reasoning models do not count reasoning tokens against the limit; the real cost is still recorded.
+- `thinking` lets the bot choose [how deeply to think](how-it-works.md#thinking-depth). `normal` and `deep` are two different levels the model accepts (for example `low` and `high`), sent to the vendor as written. `deep_max_tokens` is the output limit of deep calls; it defaults to `max_tokens` and cannot be smaller. Only the `openai_responses` and `gemini` protocols support it; with another protocol Vessel refuses to start. Deep calls can take minutes, so raise `timeout_seconds` (for example to 180).
 - The bot sees images (incoming pictures, its own drawings), so choose a model that accepts image input.
 
 ## memory

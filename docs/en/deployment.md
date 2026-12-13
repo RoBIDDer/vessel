@@ -84,7 +84,7 @@ docker compose run --rm bot python -m vessel check --data /data
 
 `check` makes small real calls and records their cost as maintenance (not from the allowance):
 
-- **model** — a tool call and its replay, which verifies native reasoning data round-trips, then a 16×16 test image to verify image input;
+- **model** — a tool call and its replay, which verifies native reasoning data round-trips, then a 64×64 test image to verify image input; with `provider.thinking` configured, the first call uses the `normal` level and the second the `deep` level;
 - **memory** — writes `public/vessel-check.md`, reads it back, lists and searches;
 - **X** — confirms the token belongs to `account_id`;
 - **drawing** — only with `--draw`: one image per configured model.

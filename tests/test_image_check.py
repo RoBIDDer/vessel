@@ -44,8 +44,8 @@ def test_check_png_has_valid_chunks_dimensions_crc_and_all_red_pixels() -> None:
         chunks[kind] = data
         offset += length + 12
     assert offset == len(image) and chunks[b"IEND"] == b""
-    assert struct.unpack(">IIBBBBB", chunks[b"IHDR"]) == (16, 16, 8, 2, 0, 0, 0)
-    assert zlib.decompress(chunks[b"IDAT"]) == (b"\0" + b"\xff\0\0" * 16) * 16
+    assert struct.unpack(">IIBBBBB", chunks[b"IHDR"]) == (64, 64, 8, 2, 0, 0, 0)
+    assert zlib.decompress(chunks[b"IDAT"]) == (b"\0" + b"\xff\0\0" * 64) * 64
 
 
 @pytest.mark.parametrize("protocol", PROTOCOLS)
