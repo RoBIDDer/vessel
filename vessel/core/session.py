@@ -767,6 +767,7 @@ class SessionRunner:
             self.store.save()
         tools, bindings = self.tools(scope)
         messages: list[Json] = [{"role": "system", "content": system}, {"role": "user", "content": user}]
+        keeps_images = getattr(self.provider, "keeps_images", False)
         start_sent = limits.sent
         thinking = self.config.provider.get("thinking")
         levels = thinking["levels"] if thinking is not None else []
@@ -779,123 +780,128 @@ class SessionRunner:
             log.info("action=thinking_fallback level=%s reason=%s", level, reason)
             level = levels[0]
 
-        while not limits.reached and not self.backoff.paused(now):
-            if self.should_stop() or self.budget.exhausted(now):
-                limits.blocked = True
-                break
-            max_tokens = thinking["max_tokens"][level] if thinking is not None else self.config.provider["max_tokens"]
-            estimate = self.provider.estimate_max_cost(messages, tools, max_tokens)
-            token = self.budget.reserve(f"model_{level}" if thinking is not None else "model", estimate, now)
-            if token is None and thinking is not None and level != levels[0]:
-                fallback("budget")
-                max_tokens = thinking["max_tokens"][level]
+        try:
+            while not limits.reached and not self.backoff.paused(now):
+                if self.should_stop() or self.budget.exhausted(now):
+                    limits.blocked = True
+                    break
+                max_tokens = thinking["max_tokens"][level] if thinking is not None else self.config.provider["max_tokens"]
                 estimate = self.provider.estimate_max_cost(messages, tools, max_tokens)
-                token = self.budget.reserve(f"model_{level}", estimate, now)
-            if token is None:
-                limits.blocked = True
-                limits.budget_blocked = True
-                return SessionResult(False, limits.sent - start_sent, messages[1:])
-            self.recorded = messages
-            try:
-                if thinking is None:
-                    result = self.provider.chat(messages, tools, max_tokens)
-                else:
-                    result = self.provider.chat(messages, tools, max_tokens, thinking=level)
-            except Exception as error:
-                kind = error.kind if isinstance(error, ProviderError) else "unknown"
-                self.budget.settle(token, None if kind == "unknown" else 0, now)
-                if kind == "rate_limited":
-                    self.backoff.apply(BackoffSignal("global_pause", until=error.until or now + timedelta(minutes=30)), "model", now)
-                elif kind == "auth":
-                    self.backoff.apply(BackoffSignal("global_pause", until=now + timedelta(minutes=60)), "model", now)
-                    log.info("action=provider_auth_failed")
-                log.info("action=provider_failed kind=%s", kind)
-                if thinking is not None and level != levels[0] and kind in {"rejected", "unknown"}:
-                    fallback("failed")
-                    continue
-                limits.blocked = True
-                return SessionResult(False, limits.sent - start_sent, messages[1:])
-            finally:
-                retire_images(messages)
-            self.budget.settle(token, result.cost_usd, now)
-            if result.cost_usd is None:
-                log.info("action=provider_cost_estimated")
-            elif result.cost_usd > estimate:
-                log.info("action=reservation_exceeded")
-            messages.append({"role": "assistant", "content": result.text,
-                             "tool_calls": [asdict(call) for call in result.tool_calls],
-                             "provider_state": result.provider_state})
-            if not result.tool_calls:
-                self._conversation_done(scope)
-                return SessionResult(True, self.store.data["session_sent"].get(scope.key, 0), messages[1:])
-            if self.should_stop():
-                limits.blocked = True
-                break
-            if self.budget.exhausted(now):
-                limits.blocked = True
-                break
-            self.shown_drawings = []
-            # Choose the switch before executing anything in this batch, including do_nothing.
-            switching: ToolCall | None = None
-            if thinking is not None:
-                for call in result.tool_calls:
-                    if call.name == "set_thinking":
-                        try:
-                            target, _ = _thinking_arguments(call.arguments, levels)
-                        except ValueError:
-                            continue
-                        if target in available and levels.index(target) > levels.index(level):
-                            switching = call
-                            break
-            for call in result.tool_calls:
-                if limits.reached or self.backoff.paused(now) or self.budget.exhausted(now) or self.should_stop():
+                token = self.budget.reserve(f"model_{level}" if thinking is not None else "model", estimate, now)
+                if token is None and thinking is not None and level != levels[0]:
+                    fallback("budget")
+                    max_tokens = thinking["max_tokens"][level]
+                    estimate = self.provider.estimate_max_cost(messages, tools, max_tokens)
+                    token = self.budget.reserve(f"model_{level}", estimate, now)
+                if token is None:
+                    limits.blocked = True
+                    limits.budget_blocked = True
+                    return SessionResult(False, limits.sent - start_sent, messages[1:])
+                self.recorded = messages
+                try:
+                    if thinking is None:
+                        result = self.provider.chat(messages, tools, max_tokens)
+                    else:
+                        result = self.provider.chat(messages, tools, max_tokens, thinking=level)
+                except Exception as error:
+                    kind = error.kind if isinstance(error, ProviderError) else "unknown"
+                    self.budget.settle(token, None if kind == "unknown" else 0, now)
+                    if kind == "rate_limited":
+                        self.backoff.apply(BackoffSignal("global_pause", until=error.until or now + timedelta(minutes=30)), "model", now)
+                    elif kind == "auth":
+                        self.backoff.apply(BackoffSignal("global_pause", until=now + timedelta(minutes=60)), "model", now)
+                        log.info("action=provider_auth_failed")
+                    log.info("action=provider_failed kind=%s", kind)
+                    if thinking is not None and level != levels[0] and kind in {"rejected", "unknown"}:
+                        fallback("failed")
+                        continue
                     limits.blocked = True
                     return SessionResult(False, limits.sent - start_sent, messages[1:])
-                limits.tool_calls += 1
-                try:
-                    if switching is not None and call is not switching:
-                        tool_result = ToolResult("Not executed: you chose to think more deeply first. Call it again if you still want it.", error=True)
-                    elif not isinstance(call.arguments, dict):
-                        tool_result = ToolResult("Tool arguments must be a JSON object", error=True)
-                    elif thinking is not None and call.name == "set_thinking":
-                        target, reason = _thinking_arguments(call.arguments, levels)
-                        if target not in available:
-                            tool_result = ToolResult(f"Thinking level {target} is not available for the rest of this session. "
-                                                     f"Available: {', '.join(available)}.", error=True)
-                        elif target == level:
-                            tool_result = ToolResult(f"Your thinking level is already {level}.")
-                        else:
-                            previous = level
-                            level = target
-                            history = self.store.data.setdefault("thinking_changes", [])
-                            history.append({"ts": now.isoformat(), "scope": scope.key, "from": previous,
-                                            "to": level, "reason": reason})
-                            del history[:-200]
-                            self.store.save()
-                            log.info("action=thinking_changed scope=%s from=%s to=%s", scope.kind, previous, level)
-                            tool_result = ToolResult(f"Your thinking level is now {level}. "
-                                "Images you looked at earlier are no longer visible; view them again if you need them.")
-                    elif call.name in bindings:
-                        adapter, spec = bindings[call.name]
-                        tool_result = self._platform(call, scope, adapter, spec, event_keys, now, limits)
-                    else:
-                        tool_result = self._core(call, scope, reminders, now)
-                except MemoryUnavailable:
-                    tool_result = ToolResult("Memory is temporarily unavailable; do not overwrite this file based on this read", error=True)
-                except (KeyError, ValueError, TypeError, PermissionError):
-                    tool_result = ToolResult("Invalid arguments or access denied", error=True)
-                _log_tool_result(call, scope, tool_result)
-                messages.append({"role": "tool", "tool_call_id": call.id, "name": call.name,
-                                 "content": json.dumps({"data": tool_result.data, "error": tool_result.error,
-                                                        "target_ids": list(tool_result.target_ids)}, ensure_ascii=False)})
-                if call.name == "do_nothing" and switching is None:
-                    if self.shown_drawings:
-                        continue
+                finally:
+                    if not keeps_images:
+                        retire_images(messages)
+                self.budget.settle(token, result.cost_usd, now)
+                if result.cost_usd is None:
+                    log.info("action=provider_cost_estimated")
+                elif result.cost_usd > estimate:
+                    log.info("action=reservation_exceeded")
+                messages.append({"role": "assistant", "content": result.text,
+                                 "tool_calls": [asdict(call) for call in result.tool_calls],
+                                 "provider_state": result.provider_state})
+                if not result.tool_calls:
                     self._conversation_done(scope)
                     return SessionResult(True, self.store.data["session_sent"].get(scope.key, 0), messages[1:])
-            if self.shown_drawings:
-                messages.append({"role": "user", "content": self.shown_drawings})
-            if self.budget.exhausted(now):
-                limits.blocked = True
-        return SessionResult(False, limits.sent - start_sent, messages[1:])
-
+                if self.should_stop():
+                    limits.blocked = True
+                    break
+                if self.budget.exhausted(now):
+                    limits.blocked = True
+                    break
+                self.shown_drawings = []
+                # Choose the switch before executing anything in this batch, including do_nothing.
+                switching: ToolCall | None = None
+                if thinking is not None:
+                    for call in result.tool_calls:
+                        if call.name == "set_thinking":
+                            try:
+                                target, _ = _thinking_arguments(call.arguments, levels)
+                            except ValueError:
+                                continue
+                            if target in available and levels.index(target) > levels.index(level):
+                                switching = call
+                                break
+                for call in result.tool_calls:
+                    if limits.reached or self.backoff.paused(now) or self.budget.exhausted(now) or self.should_stop():
+                        limits.blocked = True
+                        return SessionResult(False, limits.sent - start_sent, messages[1:])
+                    limits.tool_calls += 1
+                    try:
+                        if switching is not None and call is not switching:
+                            tool_result = ToolResult("Not executed: you chose to think more deeply first. Call it again if you still want it.", error=True)
+                        elif not isinstance(call.arguments, dict):
+                            tool_result = ToolResult("Tool arguments must be a JSON object", error=True)
+                        elif thinking is not None and call.name == "set_thinking":
+                            target, reason = _thinking_arguments(call.arguments, levels)
+                            if target not in available:
+                                tool_result = ToolResult(f"Thinking level {target} is not available for the rest of this session. "
+                                                         f"Available: {', '.join(available)}.", error=True)
+                            elif target == level:
+                                tool_result = ToolResult(f"Your thinking level is already {level}.")
+                            else:
+                                previous = level
+                                level = target
+                                history = self.store.data.setdefault("thinking_changes", [])
+                                history.append({"ts": now.isoformat(), "scope": scope.key, "from": previous,
+                                                "to": level, "reason": reason})
+                                del history[:-200]
+                                self.store.save()
+                                log.info("action=thinking_changed scope=%s from=%s to=%s", scope.kind, previous, level)
+                                notice = f"Your thinking level is now {level}."
+                                if not keeps_images:
+                                    notice += " Images you looked at earlier are no longer visible; view them again if you need them."
+                                tool_result = ToolResult(notice)
+                        elif call.name in bindings:
+                            adapter, spec = bindings[call.name]
+                            tool_result = self._platform(call, scope, adapter, spec, event_keys, now, limits)
+                        else:
+                            tool_result = self._core(call, scope, reminders, now)
+                    except MemoryUnavailable:
+                        tool_result = ToolResult("Memory is temporarily unavailable; do not overwrite this file based on this read", error=True)
+                    except (KeyError, ValueError, TypeError, PermissionError):
+                        tool_result = ToolResult("Invalid arguments or access denied", error=True)
+                    _log_tool_result(call, scope, tool_result)
+                    messages.append({"role": "tool", "tool_call_id": call.id, "name": call.name,
+                                     "content": json.dumps({"data": tool_result.data, "error": tool_result.error,
+                                                            "target_ids": list(tool_result.target_ids)}, ensure_ascii=False)})
+                    if call.name == "do_nothing" and switching is None:
+                        if self.shown_drawings:
+                            continue
+                        self._conversation_done(scope)
+                        return SessionResult(True, self.store.data["session_sent"].get(scope.key, 0), messages[1:])
+                if self.shown_drawings:
+                    messages.append({"role": "user", "content": self.shown_drawings})
+                if self.budget.exhausted(now):
+                    limits.blocked = True
+            return SessionResult(False, limits.sent - start_sent, messages[1:])
+        finally:
+            retire_images(messages)

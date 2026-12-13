@@ -44,9 +44,13 @@ class OpenAIResponsesProvider(BaseProvider):
                           for item in output if item["type"] == "function_call")
             raw = data.get("usage")
             values = raw or {}
-            cached = values.get("input_tokens_details", {}).get("cached_tokens", 0)
-            usage = Usage(max(0, values.get("input_tokens", 0) - cached), values.get("output_tokens", 0),
-                          cached, values.get("output_tokens_details", {}).get("reasoning_tokens", 0))
+            details = values.get("input_tokens_details") or {}
+            cached = details.get("cached_tokens") or 0
+            cache_write = details.get("cache_write_tokens") or 0
+            usage = Usage(max(0, (values.get("input_tokens") or 0) - cached - cache_write),
+                          values.get("output_tokens") or 0, cached,
+                          (values.get("output_tokens_details") or {}).get("reasoning_tokens") or 0,
+                          cache_write)
             cost, source = self.cost(raw, usage)
             return ChatResult(text, calls, usage, cost, source, {"protocol": self.protocol, "data": output})
         except (KeyError, IndexError, TypeError, ValueError, AttributeError):

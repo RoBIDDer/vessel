@@ -17,6 +17,8 @@ from vessel.http import Transport  # Re-export the transport plugin contract.
 
 
 class Provider(Protocol):
+    """Optional keeps_images: bool preserves images until session end; absent means False."""
+
     def chat(self, messages: list[Json], tools: list[ToolSpec], max_tokens: int, *,
              thinking: str | None = None) -> ChatResult: ...
 

@@ -8,6 +8,7 @@ from vessel.types import ChatResult, Json, ToolCall, ToolSpec, Usage
 
 class AnthropicMessagesProvider(BaseProvider):
     protocol = "anthropic_messages"
+    keeps_images: bool = True
 
     def chat(self, messages: list[Json], tools: list[ToolSpec], max_tokens: int, *,
              thinking: str | None = None) -> ChatResult:
@@ -44,7 +45,8 @@ class AnthropicMessagesProvider(BaseProvider):
                 translated.append({"role": "assistant", "content": blocks})
             previous_tool = role == "tool"
         body = {"model": self.model, "max_tokens": max_tokens, "system": [{"type": "text",
-                "text": messages[0]["content"], "cache_control": {"type": "ephemeral"}}], "messages": translated}
+                "text": messages[0]["content"], "cache_control": {"type": "ephemeral"}}], "messages": translated,
+                "cache_control": {"type": "ephemeral"}}
         if tools:
             body["tools"] = [{"name": tool.name, "description": tool.description,
                               "input_schema": tool.parameters} for tool in tools]
@@ -57,7 +59,9 @@ class AnthropicMessagesProvider(BaseProvider):
             raw = data.get("usage")
             values = raw or {}
             usage = Usage(values.get("input_tokens", 0), values.get("output_tokens", 0),
-                          values.get("cache_read_input_tokens", 0), cache_write_tokens=values.get("cache_creation_input_tokens", 0))
+                          values.get("cache_read_input_tokens", 0),
+                          (values.get("output_tokens_details") or {}).get("thinking_tokens") or 0,
+                          values.get("cache_creation_input_tokens", 0))
             cost, source = self.cost(raw, usage)
             return ChatResult(text, calls, usage, cost, source, {"protocol": self.protocol, "data": blocks})
         except (KeyError, IndexError, TypeError, ValueError, AttributeError):

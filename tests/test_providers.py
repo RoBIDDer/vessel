@@ -100,6 +100,7 @@ def test_requests_parsing_billing_and_full_reservation(monkeypatch: pytest.Monke
         assert "previous_response_id" not in body and body["max_output_tokens"] == 64
         assert body["tools"][0]["parameters"] == TOOLS[0].parameters and "function" not in body["tools"][0]
     elif protocol == "anthropic_messages":
+        assert body["cache_control"] == {"type": "ephemeral"}
         assert body["system"] == [{"type": "text", "text": MESSAGES[0]["content"], "cache_control": {"type": "ephemeral"}}]
         assert body["tools"][0]["input_schema"] == TOOLS[0].parameters and body["max_tokens"] == 64
     else:

@@ -42,11 +42,15 @@ class OpenAIChatProvider(BaseProvider):
                           for call in message.get("tool_calls", []))
             raw = data.get("usage")
             values = raw or {}
-            cached = (values.get("prompt_tokens_details") or {}).get("cached_tokens")
+            details = values.get("prompt_tokens_details") or {}
+            cached = details.get("cached_tokens")
             if cached is None:
-                cached = values.get("prompt_cache_hit_tokens", 0)
-            usage = Usage(max(0, values.get("prompt_tokens", 0) - cached), values.get("completion_tokens", 0),
-                          cached, values.get("completion_tokens_details", {}).get("reasoning_tokens", 0))
+                cached = values.get("prompt_cache_hit_tokens") or 0
+            cache_write = details.get("cache_write_tokens") or 0
+            usage = Usage(max(0, (values.get("prompt_tokens") or 0) - cached - cache_write),
+                          values.get("completion_tokens") or 0, cached,
+                          (values.get("completion_tokens_details") or {}).get("reasoning_tokens") or 0,
+                          cache_write)
             cost, source = self.cost(raw, usage)
             state = ({"protocol": self.protocol, "data": {"reasoning_content": message["reasoning_content"]}}
                      if isinstance(message.get("reasoning_content"), str) else None)
