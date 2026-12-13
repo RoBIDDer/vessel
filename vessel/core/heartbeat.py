@@ -21,7 +21,7 @@ from vessel.core.intuition import Intuition
 from vessel.core.isolation import authorize
 from vessel.core.reminders import pending_due
 from vessel.core.prompt import SELF_DOCUMENT_PATHS, system_prompt, user_prompt, who
-from vessel.core.session import Limits, SessionRunner
+from vessel.core.session import Limits, SessionRunner, validate_group_events
 from vessel.core.schedule import Wake, wake_text
 from vessel.core.state import StateStore
 from vessel.interfaces import Adapter, Guard, ImageProvider, InstanceSource, Provider
@@ -125,7 +125,7 @@ class Heartbeat:
 
     def _summaries(self, scope: Scope, now: datetime) -> dict[str, str]:
         local = now.astimezone(self.config.zone)
-        prefixes = ["public/"] if scope.kind == "main" else [f"users/{scope.platform}-{scope.user_id}/"]
+        prefixes = [scope.bucket + "/"]
         if scope.kind == "dm" and scope.is_owner:
             prefixes.append("private/")
         paths: list[str] = []
@@ -232,13 +232,25 @@ class Heartbeat:
 
     def _ingest(self, events: tuple[InboundEvent, ...], now: datetime, limits: Limits, *, enqueue: bool = True) -> None:
         pending_keys = {event_key(event) for event in self.store.data["pending"]}
+        group_records: dict[str, list[Json]] = {}
+        group_keys: set[str] = set()
         for event in events:
             data = event_data(event)
             key = event_key(data)
             if key in self.store.data["seen"]:
                 continue
+            if event.kind == "group":
+                if not event.is_group:
+                    raise ValueError("Group events must be marked as group messages")
+                if event.raw.get("own") or key in group_keys:
+                    continue
+                bucket = Scope("group", event.platform, event.conversation_id).bucket
+                group_records.setdefault(bucket, []).append({"id": f"in:{key}", "direction": "in",
+                    "platform": event.platform, "ts": event.created_at.isoformat(), "payload": data})
+                group_keys.add(key)
+                continue
             limits.new_events += 1
-            bucket = f"users/{event.platform}-{event.author_id}" if event.kind == "dm" or event.is_group else "public"
+            bucket = Scope("dm", event.platform, user_id=event.author_id).bucket if event.kind == "dm" or event.is_group else Scope("main").bucket
             self.ledger.append(bucket, {"id": f"in:{key}:{now.isoformat()}", "direction": "in", "platform": event.platform,
                                         "ts": event.created_at.isoformat(), "payload": data})
             self.store.data["seen"][key] = now.isoformat()
@@ -246,6 +258,18 @@ class Heartbeat:
                 self.store.data["pending"].append(data)
                 pending_keys.add(key)
             self.store.save()
+        for bucket, records in group_records.items():
+            self.ledger.append_many(bucket, records)
+        if group_keys:
+            self.store.data["seen"].update(dict.fromkeys(group_keys, now.isoformat()))
+            self.store.save()
+
+    def _group_listing(self) -> list[Json]:
+        listing = []
+        for name, adapter in self.sessions.group_adapters().items():
+            adapter.data = self.store.data["adapter_data"].setdefault(name, {})
+            listing.extend({**item, "platform": name} for item in getattr(adapter, "group_listing")())
+        return listing
 
     def _private_listing(self) -> list[Json]:
         listing = []
@@ -375,6 +399,8 @@ class Heartbeat:
             self.synchronize(now)
 
     def _captures(self, scope: Scope, events: list[Json], user: str, recorded: list[Json]) -> list[SessionRecord]:
+        if scope.kind == "group":
+            return []
         assistants = capture_messages([message for message in recorded if message["role"] not in {"system", "user"}
                                        or message["role"] == "user" and isinstance(message.get("content"), list)])
         if scope.kind == "dm":
@@ -444,18 +470,34 @@ class Heartbeat:
                 break
             if limits.reached or self.backoff.paused(now) or self.budget.exhausted(now):
                 break
-            if scope.kind == "dm" and self.backoff.platform_paused(scope.platform, now):
+            if scope.kind != "main" and self.backoff.platform_paused(scope.platform, now):
                 continue
+            if scope.kind == "group":
+                adapter = self.adapters[scope.platform]
+                adapter.data = self.store.data["adapter_data"].setdefault(scope.platform, {})
+                try:
+                    messages = getattr(adapter, "group_messages")(scope)
+                    validate_group_events(messages, scope)
+                    if not messages:
+                        continue
+                    self._ingest(messages, now, limits, enqueue=False)
+                    events = [event_data(event) for event in messages]
+                except Exception:
+                    log.info("action=group_messages_failed platform=%s", scope.platform)
+                    continue
             prompt_config = self.config if self.dreamer else replace(self.config, dream=replace(self.config.dream, enabled=False))
-            system = system_prompt(self.documents, scope, prompt_config, self._self_documents())
-            conversations = self._private_listing()
+            group_adapters = list(self.sessions.group_adapters().values())
+            system = system_prompt(self.documents, scope, prompt_config, self._self_documents(), has_groups=bool(group_adapters))
+            conversations = self._private_listing() if scope.kind != "group" else []
+            groups = self._group_listing() if group_adapters else []
             prompt_args = (scope, now, self.config.zone, self.budget.view(now), self._summaries(scope, now),
                            recent_history(self.ledger, self.memory, scope, events, now, self.config), events,
                            conversations, reports, reminders, self.store.data["platform_notices"])
             prompt_options = {"config": self.config, "wake": wake_text(wake, self.config.zone), "back_online": back_online,
                               "note": note, "private_adapters": [adapter for adapter in self.adapters.values()
-                                                                 if adapter.conversation_tools()]}
-            if self.intuition:
+                                                                 if adapter.conversation_tools()],
+                              "groups": groups, "group_adapters": group_adapters}
+            if self.intuition and scope.kind != "group":
                 try:
                     prompt_options["intuition"] = self.intuition.render(scope, events)
                 except Exception:
@@ -463,7 +505,7 @@ class Heartbeat:
             prepared_events = self.sessions.prepare_events(events)
             user = user_prompt(*prompt_args[:6], prepared_events, *prompt_args[7:], **prompt_options)
             captured_user = user_prompt(*prompt_args, **prompt_options, memory_paths_only=True)
-            keys = [event_key(event) for event in events]
+            keys = [event_key(event) for event in events if scope.kind != "group" or event.get("raw", {}).get("mention")]
             if scope.kind == "main":
                 self.store.data["schedule"] = None
                 self.store.data["schedule_pending"] = False
@@ -479,7 +521,7 @@ class Heartbeat:
                         del self.store.data["conversation_reports"][:len(reports)]
                         self.store.save()
                     limits.captures.extend(self._captures(scope, events, captured_user, recorded))
-                    if self.dreamer:
+                    if self.dreamer and scope.kind != "group":
                         try:
                             DreamMaterial(self.store).append(scope, events, recorded, now, wake.reason, limits.new_events)
                         except Exception:
@@ -495,21 +537,26 @@ class Heartbeat:
                 self.store.data["session_rounds"].pop(scope.key, None)
                 self.store.data["session_sent"].pop(scope.key, None)
                 self.store.save()
-                if scope.kind == "dm":
+                if scope.kind in {"dm", "group"}:
+                    label = "Group" if scope.kind == "group" else "Conversation"
                     self.store.data["conversation_reports"].append(
-                        f"Conversation {scope.platform}:{scope.conversation_id}: processed, sent {outcome.sent} messages")
+                        f"{label} {scope.platform}:{scope.conversation_id}: processed, sent {outcome.sent} messages")
                     self.store.save()
             if scope.kind == "main":
-                groups: dict[tuple[str, str], tuple[str, list[Json]]] = {}
+                private_groups: dict[tuple[str, str], tuple[str, list[Json]]] = {}
                 for event in self.store.data["pending"]:
                     if event["kind"] == "dm":
-                        _, messages = groups.setdefault((event["platform"], event["conversation_id"]), (event["author_id"], []))
+                        _, messages = private_groups.setdefault((event["platform"], event["conversation_id"]), (event["author_id"], []))
                         messages.append(event)
-                for key, opened in self.sessions.opened.items():
-                    groups.setdefault(key, (opened.user_id, []))
-                for (platform, conversation), (user, messages) in groups.items():
+                for (kind, platform, conversation), opened in self.sessions.opened.items():
+                    if kind == "dm":
+                        private_groups.setdefault((platform, conversation), (opened.user_id, []))
+                for (platform, conversation), (user, messages) in private_groups.items():
                     private = Scope("dm", platform, conversation, user, self.config.owner.get(platform) == user)
-                    opened = self.sessions.opened.get((platform, conversation))
+                    opened = self.sessions.opened.get(("dm", platform, conversation))
                     schedule.append((private, sorted(messages, key=lambda event: aware(datetime.fromisoformat(event["created_at"]))),
                                      opened.note if opened else None))
+                for (kind, platform, conversation), opened in self.sessions.opened.items():
+                    if kind == "group" and platform in self.sessions.group_adapters():
+                        schedule.append((Scope("group", platform, conversation), [], opened.note))
 

@@ -222,7 +222,8 @@ class DrawingStore:
             origin = f"saved from https://x.com/i/status/{source['post_id']}, {day}."
         else:
             platform = "telegram" if source["kind"] == "telegram_photo" else "x"
-            origin = f"saved from a private message from {platform}:{source['author_id']}, {day}."
+            context = "group" if source.get("group") else "private"
+            origin = f"saved from a {context} message from {platform}:{source['author_id']}, {day}."
         lines = [f"# {item['name']} ({identity})", f"Shows: {card['shows']}",
                  f"Use when: {card['use_when']}", f"Source: {origin}", "Notes:"]
         lines.extend(f"- {note['date']}: {note['text']}" for note in card.get("notes", [])[-5:])

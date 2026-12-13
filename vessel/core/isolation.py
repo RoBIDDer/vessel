@@ -20,7 +20,7 @@ def canon(path: str) -> str:
         raise ValueError("Invalid memory path segment")
     if parts[0] in {"public", "private"} and len(parts) >= 2:
         return path
-    if len(parts) >= 3 and parts[0] == "users" and re.fullmatch(r"[a-z][a-z0-9_]*-[0-9]+", parts[1]):
+    if len(parts) >= 3 and parts[0] in {"users", "groups"} and re.fullmatch(r"[a-z][a-z0-9_]*-[0-9]+", parts[1]):
         return path
     raise ValueError("Memory path has an unsupported bucket")
 
@@ -30,8 +30,8 @@ def prefix_canon(prefix: str) -> str:
         raise ValueError("Invalid memory prefix")
     # A single trailing slash is the directory delimiter, not an empty segment.
     base = prefix[:-1] if prefix.endswith("/") else prefix
-    if base == "users":
-        return "users/"
+    if base in {"users", "groups"}:
+        return base + "/"
     canon(base + "/_probe")
     return base + "/"
 
@@ -49,12 +49,13 @@ def authorize_prefix(prefix: str, scope: Scope) -> str:
 
 def fixed_recipient(call: ToolCall, scope: Scope) -> ToolCall:
     arguments = dict(call.arguments)
-    if scope.kind == "dm":
+    if scope.kind in {"dm", "group"}:
         aliases = {"recipient", "recipient_id", "conversation_id", "user_id", "target", "target_id", "to"}
         if any(key in arguments for key in aliases):
             log.info("action=recipient_override_ignored")
         arguments = {key: value for key, value in arguments.items() if key not in aliases}
         arguments["conversation_id"] = scope.conversation_id
-        arguments["recipient_id"] = scope.user_id
+        if scope.kind == "dm":
+            arguments["recipient_id"] = scope.user_id
     return ToolCall(call.id, call.name, arguments)
 

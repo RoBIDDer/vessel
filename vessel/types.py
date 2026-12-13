@@ -74,6 +74,7 @@ class OpenedConversation:
     conversation_id: str
     user_id: str
     note: str | None = None
+    kind: Literal["dm", "group"] = "dm"
 
 
 @dataclass(frozen=True)
@@ -201,14 +202,27 @@ class GuardDecision:
 
 @dataclass
 class Scope:
-    kind: Literal["main", "dm"]
+    kind: Literal["main", "dm", "group"]
     platform: str = ""
     conversation_id: str = ""
     user_id: str = ""
     is_owner: bool = False
     targets: set[tuple[str, str]] = field(default_factory=set)
 
+    def __post_init__(self) -> None:
+        if self.kind == "group":
+            self.user_id = ""
+            self.is_owner = False
+
     @property
     def key(self) -> str:
-        return "main" if self.kind == "main" else f"dm:{self.platform}:{self.conversation_id}"
+        return "main" if self.kind == "main" else f"{self.kind}:{self.platform}:{self.conversation_id}"
+
+    @property
+    def bucket(self) -> str:
+        if self.kind == "main":
+            return "public"
+        if self.kind == "group":
+            return f"groups/{self.platform}-{self.conversation_id.lstrip('+-')}"
+        return f"users/{self.platform}-{self.user_id}"
 

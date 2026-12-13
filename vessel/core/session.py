@@ -22,7 +22,7 @@ from vessel.core.incoming import IncomingImages
 from vessel.core.messages import retire_images
 from vessel.core.guards import check_chain
 from vessel.core.isolation import authorize, authorize_prefix, fixed_recipient
-from vessel.core.prompt import message_body, platform_quoted
+from vessel.core.prompt import group_message_body, message_body, platform_quoted
 from vessel.core.reminders import settle_done
 from vessel.core.schedule import next_wake_tool, set_plan
 from vessel.core.state import StateStore
@@ -32,6 +32,12 @@ from vessel.memory.cache import CachedMemory
 from vessel.types import BackoffSignal, ImageData, ImageError, InboundEvent, Json, MemoryUnavailable, OpenedConversation, ProviderError, Scope, SessionRecord, ToolCall, ToolResult, ToolSpec
 
 log = logging.getLogger(__name__)
+
+
+def validate_group_events(events: tuple[InboundEvent, ...], scope: Scope) -> None:
+    if any(event.platform != scope.platform or event.kind != "group" or not event.is_group or
+           event.conversation_id != scope.conversation_id for event in events):
+        raise ValueError("Read events do not match this group conversation")
 
 
 def _spec(name: str, description: str, properties: Json, required: list[str]) -> ToolSpec:
@@ -156,7 +162,11 @@ class SessionRunner:
         self._incoming_prepared = False
         self.ingest: EventIngestor | None = None
         self.additional_events: list[Json] = []
-        self.opened: dict[tuple[str, str], OpenedConversation] = {}
+        self.opened: dict[tuple[str, str, str], OpenedConversation] = {}
+
+    def group_adapters(self) -> dict[str, Adapter]:
+        return {name: adapter for name, adapter in self.adapters.items()
+                if getattr(adapter, "group_tools", lambda: [])()}
 
     def prepare_events(self, events: list[Json], *, append: bool = False) -> list[Json]:
         if not append:
@@ -165,6 +175,17 @@ class SessionRunner:
         return self.incoming.events(events)
 
     def _receive(self, adapter: Adapter, events: tuple[InboundEvent, ...], scope: Scope, now: datetime) -> None:
+        if scope.kind == "group":
+            validate_group_events(events, scope)
+            if adapter.name != scope.platform:
+                raise ValueError("Group adapter does not match this session")
+            if events and self.ingest is not None:
+                self.ingest(events, now, enqueue=False)
+            for event in events:
+                data = asdict(event)
+                data["created_at"] = event.created_at.isoformat()
+                self.additional_events.append(data)
+            return
         if events and self.ingest is not None:
             if any(event.platform != adapter.name or event.kind != "dm" or event.is_group or
                    scope.kind == "dm" and (event.conversation_id != scope.conversation_id or event.author_id != scope.user_id)
@@ -203,13 +224,16 @@ class SessionRunner:
             tools.append(next_wake_tool(self.config.heartbeat.max_sleep_minutes))
         bindings: dict[str, tuple[Adapter, ToolSpec]] = {}
         for name, adapter in self.adapters.items():
-            if scope.kind == "dm" and name != scope.platform:
+            if scope.kind != "main" and name != scope.platform:
                 continue
-            additions = adapter.public_tools() if scope.kind == "main" else adapter.conversation_tools()
+            if scope.kind == "group":
+                additions = getattr(adapter, "group_tools", lambda: [])()
+            else:
+                additions = adapter.public_tools() if scope.kind == "main" else adapter.conversation_tools()
             for spec in additions:
                 if spec.name in {tool.name for tool in tools}:
                     raise ValueError("Duplicate tool name")
-                if scope.kind == "dm":
+                if scope.kind in {"dm", "group"}:
                     parameters = dict(spec.parameters)
                     forbidden = {"recipient", "recipient_id", "conversation_id", "user_id", "target", "target_id", "to"}
                     parameters["properties"] = {key: value for key, value in parameters.get("properties", {}).items() if key not in forbidden}
@@ -307,6 +331,8 @@ class SessionRunner:
                     origin["post_id"] = source["post_id"]
                 else:
                     origin["author_id"] = source["author_id"]
+                    if source["kind"] == "telegram_photo" and source.get("group"):
+                        origin["group"] = True
                 item = self.drawings.collect(image.data, image.mime, origin)
                 item = self.drawings.rename(item["id"], args["name"], card["shows"], card["use_when"])
                 return ToolResult({"id": item["id"], "name": item["name"]})
@@ -440,7 +466,10 @@ class SessionRunner:
                 raise ValueError("Memory text must be a string")
             return ToolResult({"saved": self.memory.write(path, args["text"])})
         if call.name == "memory_search":
-            prefixes = args.get("prefixes", ["public/", "private/", "users/"])
+            defaults = ["public/", "private/", "users/"]
+            if self.group_adapters():
+                defaults.append("groups/")
+            prefixes = args.get("prefixes", defaults)
             if not isinstance(prefixes, list) or not all(isinstance(prefix, str) for prefix in prefixes):
                 raise ValueError("Prefixes must be a list of strings")
             prefixes = [authorize_prefix(prefix, scope) for prefix in prefixes]
@@ -513,6 +542,8 @@ class SessionRunner:
                 return ToolResult("Target is not present in this round's context", error=True)
         elif scope.kind == "dm":
             target = scope.user_id
+        elif scope.kind == "group":
+            target = scope.conversation_id
         key = self._fingerprint(call, scope)
         round_id = self.store.data["session_rounds"][scope.key]
         if spec.writes and key in self.store.data["completed_actions"]:
@@ -549,7 +580,7 @@ class SessionRunner:
         attempt: Json | None = None
         if spec.writes:
             limits.actions += 1
-            bucket = "public" if scope.kind == "main" else f"users/{scope.platform}-{scope.user_id}"
+            bucket = scope.bucket
             attempt = {"status": "attempting", "action_key": key, "scope": scope.key,
                        "platform": adapter.name, "bucket": bucket, "reservation": token,
                        "events": event_keys, "round": round_id,
@@ -576,7 +607,7 @@ class SessionRunner:
                     adapter.media_checkpoint = checkpoint
                 save_attempt()
         except Exception as exc:
-            unclaimed = getattr(adapter, "unclaimed_events", None)
+            unclaimed = getattr(adapter, "unclaimed_events", None) if scope.kind != "group" else None
             partial = unclaimed() if unclaimed is not None else ()
             if unclaimed is not None:
                 self._receive(adapter, partial, scope, now)
@@ -636,13 +667,15 @@ class SessionRunner:
             self.budget.settle(token, result.cost_usd, now)
         if result.events:
             self._receive(adapter, result.events, scope, now)
-            if scope.kind == "dm":
+            if scope.kind in {"dm", "group"}:
                 events = self.prepare_events(self.additional_events[-len(result.events):], append=True)
+                body = (group_message_body(events, self.config) if scope.kind == "group" else
+                        "\n\n".join(message_body(event, self.config) for event in events))
                 result = replace(result, data={**(result.data if isinstance(result.data, dict) else {}),
-                    "messages": "\n\n".join(message_body(event, self.config) for event in events)})
+                    "messages": body})
         if scope.kind == "main":
             for opened in result.opened:
-                key = (adapter.name, opened.conversation_id)
+                key = (opened.kind, adapter.name, opened.conversation_id)
                 previous = self.opened.get(key)
                 note = opened.note or (previous.note if previous else None)
                 self.opened[key] = replace(opened, note=note)
@@ -740,7 +773,7 @@ class SessionRunner:
         return any(attempt["scope"] == scope.key for attempt in self.store.data["attempts"].values())
 
     def _conversation_done(self, scope: Scope) -> None:
-        if scope.kind != "dm" or self.store.dry_run:
+        if scope.kind not in {"dm", "group"} or self.store.dry_run:
             return
         adapter = self.adapters.get(scope.platform)
         hook = getattr(adapter, "conversation_done", None)

@@ -68,6 +68,8 @@ class Lifecycle:
         self.specs: dict[str, dict[str, ToolSpec]] = {}
         for kind in ("main", "dm"):
             scopes = [Scope("main")] if kind == "main" else [Scope("dm", name) for name in sessions.adapters]
+            if kind == "dm":
+                scopes.extend(Scope("group", name) for name in sessions.group_adapters())
             merged = {spec.name: spec for scope in scopes for spec in sessions.tools(scope)[0]}
             # Core DM tools exist even when no platform is enabled.
             if not scopes:

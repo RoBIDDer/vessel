@@ -81,9 +81,19 @@ class Adapter(Protocol):
 
 
 class ConversationDone(Protocol):
-    """Optional adapter hook for a normally completed private session."""
+    """Optional adapter hook for a normally completed private or group session."""
 
     def conversation_done(self, scope: Scope) -> None: ...
+
+
+class GroupChats(Protocol):
+    """Optional group discovery and session context; empty tools disable groups."""
+
+    def group_tools(self) -> list[ToolSpec]: ...
+
+    def group_listing(self) -> list[Json]: ...
+
+    def group_messages(self, scope: Scope) -> tuple[InboundEvent, ...]: ...
 
 
 class AdapterLabels(Protocol):

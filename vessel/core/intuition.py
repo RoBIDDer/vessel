@@ -165,6 +165,8 @@ class Intuition:
         return result
 
     def render(self, scope: Scope, events: list[Json]) -> str:
+        if scope.kind == "group":
+            return ""
         self._load()
         query = "\n".join(event["text"] for event in events)[:1000]
         scene = self.scene(scope, events)

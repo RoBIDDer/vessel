@@ -145,7 +145,7 @@ class DreamMaterial:
 
     def append(self, scope: Scope, events: list[Json], recorded: list[Json], now: datetime,
                reason: str, new_events: int) -> None:
-        if self.store.dry_run:
+        if scope.kind == "group" or self.store.dry_run:
             return
         records = self.read()
         dream = self.store.data["dream"]

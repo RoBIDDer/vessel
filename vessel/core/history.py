@@ -18,7 +18,9 @@ log = logging.getLogger(__name__)
 
 def recent_history(ledger: Ledger, memory: Memory, scope: Scope, events: list[Json], now: datetime,
                    config: InstanceConfig) -> list[str]:
-    bucket = "public" if scope.kind == "main" else f"users/{scope.platform}-{scope.user_id}"
+    if scope.kind == "group":
+        return []
+    bucket = scope.bucket
     excluded = {(event["platform"], event["event_id"]) for event in events}
     records: list[tuple[datetime, str]] = []
     seen: set[str] = set()
