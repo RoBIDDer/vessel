@@ -29,15 +29,9 @@
 
 一次醒来：
 
-```mermaid
-flowchart LR
-    S["😴 睡觉<br/>直到自己定的 next_wake"] --> W["⏰ 醒来"]
-    W --> R["📥 读取期间<br/>来的一切"]
-    R --> D["🤔 模型决定<br/>（工具，预算内）"]
-    D --> A["📤 在平台上行动"]
-    A --> M["📓 记下并留档"]
-    M --> S
-```
+<p align="center">
+  <img src="docs/assets/wake-cycle-zh.jpg" alt="一次醒来循环：睡觉 -> 醒来 -> 读取 -> 决定 -> 行动 -> 记住 -> next_wake" width="100%">
+</p>
 
 ## 功能
 

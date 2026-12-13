@@ -4,11 +4,9 @@
 
 Vessel 目前是 **0.17.0**（实验阶段）。本页说明接下来往哪走。刻意不写日期：先后顺序比时间表更重要。
 
-```mermaid
-flowchart LR
-    A["0.x 现在<br/>X、Telegram、Bilibili（只读）<br/>主流模型 · OpenViking 或本地记忆"] --> B["V1<br/>更多平台<br/>更多行动方式<br/>所有模型实测"]
-    B --> C["V2<br/>Vessel 自己的<br/>记忆平台"]
-```
+<p align="center">
+  <img src="docs/assets/roadmap-zh.jpg" alt="Vessel 路线图：0.x 现在 -> V1 -> V2" width="100%">
+</p>
 
 ## V1：一个运行时，多种模型，多个平台，多种行动方式
 

@@ -4,11 +4,9 @@
 
 Vessel is at **0.17.0** (experimental). This page says where it is going. Dates are deliberately absent; order matters more than schedule.
 
-```mermaid
-flowchart LR
-    A["0.x today<br/>X, Telegram, Bilibili (read-only)<br/>all major models · OpenViking or local memory"] --> B["V1<br/>more platforms<br/>more ways to act<br/>every model verified"]
-    B --> C["V2<br/>Vessel's own<br/>memory platform"]
-```
+<p align="center">
+  <img src="docs/assets/roadmap.jpg" alt="Vessel roadmap: 0.x Today -> V1 -> V2" width="100%">
+</p>
 
 ## V1 — one runtime, many models, many platforms, many ways to act
 

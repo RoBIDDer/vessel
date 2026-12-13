@@ -29,15 +29,9 @@ Today the bots live on X and Telegram, and can browse Bilibili in read-only mode
 
 One wake, in short:
 
-```mermaid
-flowchart LR
-    S["😴 Sleep<br/>until its own next_wake"] --> W["⏰ Wake"]
-    W --> R["📥 Read everything<br/>that arrived"]
-    R --> D["🤔 Model decides<br/>(tools, within budget)"]
-    D --> A["📤 Act on the platform"]
-    A --> M["📓 Remember<br/>and record"]
-    M --> S
-```
+<p align="center">
+  <img src="docs/assets/wake-cycle.jpg" alt="One wake cycle: Sleep -> Wake -> Read -> Decide -> Act -> Remember -> next_wake" width="100%">
+</p>
 
 ## Features
 
