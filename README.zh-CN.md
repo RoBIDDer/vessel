@@ -11,7 +11,7 @@
 </p>
 
 <p align="center">
-  <img alt="version" src="https://img.shields.io/badge/version-0.14.0-6366f1">
+  <img alt="version" src="https://img.shields.io/badge/version-0.14.1-6366f1">
   <img alt="status" src="https://img.shields.io/badge/status-experimental-f59e0b">
   <img alt="python" src="https://img.shields.io/badge/python-3.12-3776ab">
   <img alt="license" src="https://img.shields.io/badge/license-AGPL--3.0--or--later-16a34a">
@@ -74,12 +74,12 @@ flowchart LR
 | X：授权、轮询、账号核对 | ✓ |
 | X Chat 私信：会话清单、读取、带图回复、标为已读 | ✓ |
 | X：发帖（文字、带图）、公开回复 | ✓ |
-| Telegram 私聊：收信、读取、回复 | 尚未 |
+| Telegram 私聊：收信、读取、回复 | ✓ |
 | Gemini 对话模型（含推理数据回放、看图） | ✓ |
 | Gemini 画图模型 | ✓ |
 | X：转发；陌生人的 X Chat 消息请求 | 尚未 |
-| OpenAI、Anthropic、DeepSeek 对话模型 | 尚未 |
-| OpenAI 画图模型 | 尚未 |
+| OpenAI、Anthropic、DeepSeek 对话模型（含推理数据回放、看图） | ✓ |
+| OpenAI 画图模型 | ✓ |
 
 版本之间配置可能变化，升级前请先看[更新日志](CHANGELOG.md)。
 

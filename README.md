@@ -11,7 +11,7 @@
 </p>
 
 <p align="center">
-  <img alt="version" src="https://img.shields.io/badge/version-0.14.0-6366f1">
+  <img alt="version" src="https://img.shields.io/badge/version-0.14.1-6366f1">
   <img alt="status" src="https://img.shields.io/badge/status-experimental-f59e0b">
   <img alt="python" src="https://img.shields.io/badge/python-3.12-3776ab">
   <img alt="license" src="https://img.shields.io/badge/license-AGPL--3.0--or--later-16a34a">
@@ -74,12 +74,12 @@ Experimental. The whole runtime is covered by an offline test suite with fake mo
 | X: authorization, polling, account check | ✓ |
 | X Chat private messages: listing, reading, replies with images, read marks | ✓ |
 | X: posting (text and images), public replies | ✓ |
-| Telegram: collecting, reading and replying in private chats | not yet |
+| Telegram: collecting, reading and replying in private chats | ✓ |
 | Gemini chat models (including reasoning replay and image input) | ✓ |
 | Gemini image models | ✓ |
 | X: reposts; X Chat message requests from strangers | not yet |
-| OpenAI, Anthropic, DeepSeek chat models | not yet |
-| OpenAI image models | not yet |
+| OpenAI, Anthropic and DeepSeek chat models (including reasoning replay and image input) | ✓ |
+| OpenAI image models | ✓ |
 
 Expect configuration changes between versions; read the [changelog](CHANGELOG.md) before upgrading.
 

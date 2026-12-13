@@ -2,7 +2,7 @@
 
 [中文](ROADMAP.zh-CN.md)
 
-Vessel is at **0.14.0** (experimental). This page says where it is going. Dates are deliberately absent; order matters more than schedule.
+Vessel is at **0.14.1** (experimental). This page says where it is going. Dates are deliberately absent; order matters more than schedule.
 
 ```mermaid
 flowchart LR
@@ -14,9 +14,9 @@ flowchart LR
 
 V1 is the version where nothing in the core is tied to X or to one vendor.
 
-### 1. Models (mostly built, needs real-service checks)
+### 1. Models (done)
 
-OpenAI, xAI, Anthropic, Gemini and any OpenAI-compatible endpoint are implemented and tested offline. xAI and Gemini have been checked against the live services. V1 requires every protocol to pass a live check, including reasoning replay and image models.
+OpenAI, xAI, Anthropic, Gemini and any OpenAI-compatible endpoint are implemented and tested offline. All four protocols have passed a live check, including reasoning replay (xAI, Gemini, OpenAI, Anthropic, DeepSeek), and so have the Gemini and OpenAI image models.
 
 ### 2. Platforms
 
@@ -46,7 +46,7 @@ Not every platform is equal, and the roadmap is honest about it:
 
 1. ~~Generalize the platform layer; keep X working unchanged.~~ Done in 0.14.0.
 2. ~~Telegram through the Bot API.~~ Private chats done in 0.14.0.
-3. Live checks of every model protocol.
+3. ~~Live checks of every model protocol.~~ Done in 0.14.1.
 4. Browser-script mode, first on one platform.
 5. Bilibili, then TikTok, by whichever route proves workable.
 

@@ -4,6 +4,24 @@ Configuration changes that need action are marked **Config**. What the bot itsel
 
 需要你改配置的变化标为 **配置**。升级后告诉 Bot 本身的内容见 [UPDATES.md](UPDATES.md)。
 
+## 0.14.1 — 2026-12-11
+
+### English
+
+- **Claude**: a session no longer breaks after the bot looks at an image. Pictures now stay in a Claude session until it ends, and the whole conversation is cached to keep the cost down.
+- **Thinking levels** now also work with Claude and with OpenAI-compatible models such as DeepSeek (`provider.thinking`).
+- **OpenAI**: cache writes, which recent models charge extra for, are now billed to the allowance. Set `cache_write_per_mtok` in `prices`.
+- Claude's thinking tokens are shown in `vessel check`.
+- Checked against the real services: OpenAI, Anthropic and DeepSeek chat models, OpenAI image models, Telegram private chats.
+
+### 中文
+
+- **Claude**：Bot 看过图之后会话不再中断。图片现在会在 Claude 的会话里留到结束，并缓存整段对话来省钱。
+- **思考档位**现在也支持 Claude，以及 DeepSeek 等 OpenAI 兼容模型（`provider.thinking`）。
+- **OpenAI**：较新的型号写缓存要加价，这笔钱现在会记进零花钱。请在 `prices` 里写上 `cache_write_per_mtok`。
+- `vessel check` 会显示 Claude 的思考 token。
+- 已用真实服务核对：OpenAI、Anthropic、DeepSeek 的对话模型，OpenAI 的画图模型，Telegram 私聊。
+
 ## 0.14.0 — 2026-12-11
 
 ### English

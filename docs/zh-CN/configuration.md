@@ -76,10 +76,10 @@ provider:
 - 厂商有原生协议就用原生协议，没有才用 OpenAI 兼容的 chat 格式。写 `protocol` 可以强制指定四种之一。
 - 调用不在厂商侧保存会话：每次发送完整对话，厂商那里什么也不存。原生推理数据（加密推理条目、思考签名、`reasoning_content`）在同一会话内原样带回。
 - `base_url` 必须是 `https://`；`localhost`、`127.0.0.1`、`::1`、`host.docker.internal`（本地模型服务）可以用 `http://`。
-- `prices` 单位是美元 / 百万 token。`cached_per_mtok` 和 `cache_write_per_mtok` 不写时等于 `in_per_mtok`。厂商在回复里报了实际金额时，以厂商金额为准。
+- `prices` 单位是美元 / 百万 token。`cached_per_mtok` 和 `cache_write_per_mtok` 不写时等于 `in_per_mtok`；写缓存另外加价的厂商（Anthropic、较新的 OpenAI 型号）请把两项都写上。厂商在回复里报了实际金额时，以厂商金额为准。
 - `max_tokens` 是每次调用的输出上限。每次调用前按这么多输出 token 的全额从预算里预留。有些思考模型的思考 token 不受这个上限约束，实际花费仍会照实记账。
-- `thinking` 让 Bot 自己决定[想多深](how-it-works.md#思考深度)。`levels` 从浅到深列出两个以上模型支持的档位，原样发给厂商，会话从第一个开始。只列真正有区别的档位：有的厂商会接受好几个名字，效果却一样。`max_tokens` 单独设某些档的输出上限，没写的用 `provider.max_tokens`，也不能比它小。Gemini 的上限包含思考，深的档要留足。只有 `openai_responses` 和 `gemini` 协议支持 `thinking`，其他协议写了会拒绝启动。深想可能要几分钟，请调大 `timeout_seconds`（例如 300）。
-- Bot 会看图（别人发来的图、自己画的图），请选择支持图片输入的模型。
+- `thinking` 让 Bot 自己决定[想多深](how-it-works.md#思考深度)。`levels` 从浅到深列出两个以上模型支持的档位，原样发给厂商，会话从第一个开始。只列真正有区别的档位：有的厂商会接受好几个名字，效果却一样。`max_tokens` 单独设某些档的输出上限，没写的用 `provider.max_tokens`，也不能比它小。Gemini 和 Claude 的上限包含思考，深的档要留足。四种协议都支持，档位分别发在 `reasoning.effort`（`openai_responses`）、`thinkingLevel`（`gemini`）、`output_config.effort`（`anthropic_messages`）、`reasoning_effort`（`openai_chat`）里。深想可能要几分钟，请调大 `timeout_seconds`（例如 300）。
+- Bot 会看图（别人发来的图、自己画的图），请选择支持图片输入的模型。有的模型收到图片不报错，其实看不见；`vessel check` 会显示它对一张红色测试图的回答。
 
 ## memory
 

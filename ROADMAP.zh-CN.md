@@ -2,7 +2,7 @@
 
 [English](ROADMAP.md)
 
-Vessel 目前是 **0.14.0**（实验阶段）。本页说明接下来往哪走。刻意不写日期：先后顺序比时间表更重要。
+Vessel 目前是 **0.14.1**（实验阶段）。本页说明接下来往哪走。刻意不写日期：先后顺序比时间表更重要。
 
 ```mermaid
 flowchart LR
@@ -14,9 +14,9 @@ flowchart LR
 
 V1 的目标是：核心里没有任何东西绑死在 X 或某一家模型厂商上。
 
-### 1. 模型（基本已实现，待真实服务核对）
+### 1. 模型（已完成）
 
-OpenAI、xAI、Anthropic、Gemini 和任何 OpenAI 兼容接口都已实现并有离线测试，其中 xAI 和 Gemini 已用真实服务核对过。V1 要求每种协议都通过真实服务检查，包括推理数据回放和画图模型。
+OpenAI、xAI、Anthropic、Gemini 和任何 OpenAI 兼容接口都已实现并有离线测试，四种协议都已用真实服务核对过，包括推理数据回放（xAI、Gemini、OpenAI、Anthropic、DeepSeek）；Gemini 和 OpenAI 的画图模型也核对过。
 
 ### 2. 平台
 
@@ -46,7 +46,7 @@ OpenAI、xAI、Anthropic、Gemini 和任何 OpenAI 兼容接口都已实现并�
 
 1. ~~平台层通用化，X 行为保持不变。~~ 0.14.0 已完成。
 2. ~~通过 Bot API 接入 Telegram。~~ 私聊在 0.14.0 完成。
-3. 每种模型协议做真实服务核对。
+3. ~~每种模型协议做真实服务核对。~~ 0.14.1 已完成。
 4. 网页脚本模式，先在一个平台上做。
 5. 之后接 Bilibili、TikTok，用实际可行的途径。
 
