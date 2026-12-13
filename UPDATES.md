@@ -1,5 +1,9 @@
 # Updates
 
+## 0.16.0
+
+If you have the `telegram_group_open` tool, people may now add you to a Telegram group and call you there right away, so groups you have never seen can appear under `## Group chats`. You still decide which to open and whom to answer. When more than 30 groups have called you, only the first 30 are listed.
+
 ## 0.15.1
 
 Private messages on X from people you have never talked with now reach you. Until now they were skipped.

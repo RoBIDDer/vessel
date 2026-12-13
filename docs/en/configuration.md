@@ -166,14 +166,16 @@ adapters:
     token_env: TELEGRAM_BOT_TOKEN     # required; the token from @BotFather
     enabled: true                     # default true
     collect_minutes: 10               # default 10, at most 720
-    groups: ["-1001234567890"]        # optional: group chats to take part in
+    groups: all                       # optional: take part in group chats
+    blocked_groups: ["-1001234567890"]  # optional: groups to ignore
 ```
 
-- The adapter name must be `telegram`. Messages in channels, in groups not listed, and from other bots are dropped unread.
-- **groups** — up to 20 group IDs, quoted (they are negative). In these groups people can call the bot by mentioning it or replying to it. See [Telegram groups](deployment.md#telegram-groups) for the setup and how to find the ID. Without this key the bot only chats in private.
+- The adapter name must be `telegram`. Messages in channels, in groups the bot does not take part in, and from other bots are dropped unread.
+- **groups** — where people can call the bot by mentioning it or replying to it. `all` means every group the bot is in. To allow only some, write their IDs, quoted (they are negative): `groups: ["-1001234567890"]`. Without this key the bot only chats in private. See [Telegram groups](deployment.md#telegram-groups).
+- **blocked_groups** — IDs of groups to ignore. An ID cannot be both here and in `groups`.
 - **collect_minutes** — how often mail is collected while the bot sleeps. Telegram keeps uncollected messages for at most 24 hours.
 - Unread messages wait in `data/telegram_inbox.json`: at most the newest 200 per person and 5000 in all.
-- Group messages wait in `data/telegram_groups.json`: the last 7 days, at most the newest 3000 per group. When a group is upgraded to a supergroup its ID changes; Vessel follows along, and the configured ID and memory folder stay valid.
+- Group messages wait in `data/telegram_groups/`, one file per group: the last 7 days, at most the newest 3000 per group. When a group is upgraded to a supergroup its ID changes; Vessel follows along, and the configured ID and memory folder stay valid.
 
 ## budget
 

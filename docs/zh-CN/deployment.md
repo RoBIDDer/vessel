@@ -96,14 +96,20 @@ docker compose run --rm -v "$PWD:/secrets" bot python -m vessel x-chat unlock --
 可选。在群里，@ 它（`@your_bot`）或者回复它的消息，就是叫它。它不会因此被叫醒：下次醒来看到有人叫它，自己决定往前往后看多少（各最多 100 条），再回复在那条消息下面。没人叫它，它不说话。
 
 1. 给 @BotFather 发 `/setprivacy`，选 *Disable*。不关的话，Telegram 只让 Bot 看到叫它的那几条，看不到前后文。
-2. 把 Bot 拉进群。已经在群里的，先移出再拉进来，上一步才会生效。
-3. 找群号：等下一次收信（默认 10 分钟一次），再运行 `vessel check --skip-model`，会打印 `also seen in group -100… "群名"`。
-4. 把群号填进 [`adapters.telegram.groups`](configuration.md#telegram)，重新导入实例并重启。
-5. 建议做：发 `/setjoingroups`，选 *Disable*，免得陌生人把 Bot 拉进别的群。
+2. 在 [`telegram` 适配器](configuration.md#telegram)里写上 `groups: all`，重新导入实例并重启。
+3. 把 Bot 拉进群。已经在群里的，先移出再拉进来，第 1 步才会生效。以后再进别的群，只做这一步就行。
+
+谁都能把 Bot 拉进群，它在群里看的内容会花零花钱。想管住的话：
+
+- 给 @BotFather 发 `/setjoingroups`，选 *Disable*：已经进的群照常，不能再被拉进新的群。
+- 用 [`blocked_groups`](configuration.md#telegram) 忽略某一个群。
+- `groups` 不写 `all`，只列允许的群号。
+
+群号就是 `data/telegram_groups/` 里那个群的文件名。用列表时，没列出来的群会在 `vessel check --skip-model` 里显示成 `also seen in group -100… "群名"`。
 
 需要知道的：
 
-- 请告诉群友：群里有个 Bot 能看到消息。列出来的群，消息会在你的机器上留 7 天；只有 Bot 真正打开看过的才会发给模型，并存进它的记忆 `groups/telegram-<群号>/`。
+- 请告诉群友：群里有个 Bot 能看到消息。它参加的群，消息会在你的机器上留 7 天；只有 Bot 真正打开看过的才会发给模型，并存进它的记忆 `groups/telegram-<群号>/`。
 - 收消息不花钱。Bot 看的内容和平时聊天一样算零花钱，群太热闹可能很快用完。
 - 在 Telegram 上，Bot 之间互相看不到对方的消息。
 
@@ -149,7 +155,8 @@ docker compose logs -f bot
 | `state.json` | 预算、作息安排、游标、提醒（0600） |
 | `x_tokens.json` | X 的 OAuth 令牌（0600）；不会上传 |
 | `telegram_inbox.json` | 还没读的 Telegram 消息（0600）；不会上传 |
-| `telegram_groups.json` | 列出来的 Telegram 群最近的消息（0600）；不会上传 |
+| `telegram_groups/` | Telegram 群最近的消息，一个群一个文件（0600）；不会上传 |
+| `telegram_groups.json` | Telegram 群的名字和群号变化（0600）；不会上传 |
 | `raw/` | 收到和发出的一切的只追加记录 |
 | `memory-cache.json` | 还没在 OpenViking 确认的记忆写入 |
 | `media/` | 画的图、收藏的图和表情包卡片 |
@@ -162,7 +169,7 @@ docker compose logs -f bot
 
 ## 换机器（OpenViking 模式）
 
-先在旧机器上停止 Bot，再在新机器上用空的数据文件夹启动，状态会从镜像恢复。把 `x_tokens.json` 拷过去（或者重新运行 `x-auth`）；想保留没读的 Telegram 消息，再拷 `telegram_inbox.json` 和 `telegram_groups.json`。如果旧机器没有正常停止，而 Bot 还在它安排的醒来时间窗口内，新机器会拒绝启动；确认旧机器已经不在运行后，加一次 `--takeover`。发现别的机器写了更新的镜像时，本机会自己停下。
+先在旧机器上停止 Bot，再在新机器上用空的数据文件夹启动，状态会从镜像恢复。把 `x_tokens.json` 拷过去（或者重新运行 `x-auth`）；想保留没读的 Telegram 消息，再拷 `telegram_inbox.json`、`telegram_groups.json` 和 `telegram_groups/`。如果旧机器没有正常停止，而 Bot 还在它安排的醒来时间窗口内，新机器会拒绝启动；确认旧机器已经不在运行后，加一次 `--takeover`。发现别的机器写了更新的镜像时，本机会自己停下。
 
 ## 升级
 

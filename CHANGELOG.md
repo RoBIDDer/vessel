@@ -4,6 +4,20 @@ Configuration changes that need action are marked **Config**. What the bot itsel
 
 需要你改配置的变化标为 **配置**。升级后告诉 Bot 本身的内容见 [UPDATES.md](UPDATES.md)。
 
+## 0.16.0 — 2026-12-11
+
+### English
+
+- **Telegram groups without IDs**: `adapters.telegram.groups: all` lets the bot take part in every group it is in. Adding it to another group needs no configuration and no restart. A list of IDs still works and is no longer limited to 20.
+- `adapters.telegram.blocked_groups` lists groups to ignore.
+- Group messages are now stored one file per group, in `data/telegram_groups/`. Files from 0.15 are converted at the first start. Copy this folder as well when you move to another machine.
+
+### 中文
+
+- **Telegram 群聊不用再填群号**：写 `adapters.telegram.groups: all`，Bot 进了哪个群就能在哪个群聊，新进的群不用改配置、也不用重启。仍然可以列群号，而且不再限 20 个。
+- `adapters.telegram.blocked_groups` 列出要忽略的群。
+- 群消息改成一个群一个文件，放在 `data/telegram_groups/`。0.15 的文件会在第一次启动时自动转换。换机器时，这个文件夹也要一起复制。
+
 ## 0.15.1 — 2026-12-11
 
 ### English

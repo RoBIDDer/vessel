@@ -96,14 +96,20 @@ Good to know:
 Optional. In a group, people call the bot by mentioning it (`@your_bot`) or replying to one of its messages. The bot does not wake for this: it sees the mention at its next wake, reads as much of the surrounding conversation as it wants (up to 100 messages before and after) and replies under the mention. It does not speak unless called.
 
 1. Send `/setprivacy` to @BotFather and choose *Disable*. Otherwise Telegram shows the bot only the messages that call it, without the conversation around them.
-2. Add the bot to the group. If it was already there, remove it and add it again; the privacy change takes effect only then.
-3. Find the group's ID: after the next collection (10 minutes by default), `vessel check --skip-model` prints `also seen in group -100… "Name"`.
-4. Put the ID under [`adapters.telegram.groups`](configuration.md#telegram), re-import the instance and restart.
-5. Recommended: send `/setjoingroups` and choose *Disable* so that strangers cannot add the bot to more groups.
+2. Put `groups: all` in the [`telegram` adapter](configuration.md#telegram), re-import the instance and restart.
+3. Add the bot to the group. If it was already there, remove it and add it again; the privacy change takes effect only then. Further groups need only this step.
+
+Anyone can add the bot to a group, and what it reads there comes out of its allowance. To keep that in check:
+
+- Send `/setjoingroups` to @BotFather and choose *Disable*. The bot stays in its groups and cannot be added to more.
+- Ignore one group with [`blocked_groups`](configuration.md#telegram).
+- Allow only some groups by listing their IDs in `groups` instead of `all`.
+
+A group's ID is the name of its file in `data/telegram_groups/`. Groups that are not in your list appear in `vessel check --skip-model` as `also seen in group -100… "Name"`.
 
 Good to know:
 
-- Tell the group that a bot is reading along. Messages of listed groups are kept on your machine for 7 days. Only what the bot actually opens is sent to the model and archived in its memory, under `groups/telegram-<id>/`.
+- Tell the group that a bot is reading along. Messages of the groups it takes part in are kept on your machine for 7 days. Only what the bot actually opens is sent to the model and archived in its memory, under `groups/telegram-<id>/`.
 - Collecting costs nothing. What the bot reads counts toward its allowance like any other conversation, and a busy group can use it up.
 - Bots do not see each other's messages on Telegram.
 
@@ -149,7 +155,8 @@ Logs are one line per event, such as `action=heartbeat new_events=1 sessions=1 t
 | `state.json` | budget, schedule, cursors, reminders (0600) |
 | `x_tokens.json` | X OAuth tokens (0600); never uploaded |
 | `telegram_inbox.json` | unread Telegram messages (0600); never uploaded |
-| `telegram_groups.json` | recent messages of listed Telegram groups (0600); never uploaded |
+| `telegram_groups/` | recent messages of Telegram groups, one file per group (0600); never uploaded |
+| `telegram_groups.json` | names and ID changes of Telegram groups (0600); never uploaded |
 | `raw/` | append-only records of everything received and sent |
 | `memory-cache.json` | memory writes not yet confirmed in OpenViking |
 | `media/` | drawings, saved images and sticker cards |
@@ -162,7 +169,7 @@ Back up the data folder. In OpenViking mode the state is also mirrored to `<root
 
 ## Moving to another machine (OpenViking mode)
 
-Stop the bot on the old machine, then start it on the new one with an empty data folder; the state comes from the mirror. Copy `x_tokens.json` (or run `x-auth` again), and `telegram_inbox.json` and `telegram_groups.json` to keep unread Telegram messages. If the old machine was not stopped cleanly and the bot is still within its scheduled wake window, the new machine refuses to start; add `--takeover` once you are sure the old one is gone. A machine that sees a newer mirror from another machine stops by itself.
+Stop the bot on the old machine, then start it on the new one with an empty data folder; the state comes from the mirror. Copy `x_tokens.json` (or run `x-auth` again), and `telegram_inbox.json`, `telegram_groups.json` and `telegram_groups/` to keep unread Telegram messages. If the old machine was not stopped cleanly and the bot is still within its scheduled wake window, the new machine refuses to start; add `--takeover` once you are sure the old one is gone. A machine that sees a newer mirror from another machine stops by itself.
 
 ## Upgrading
 
