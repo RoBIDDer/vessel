@@ -90,6 +90,17 @@ class AdapterLabels(Protocol):
     private_hint: str
 
 
+class AdapterContext(Protocol):
+    """Optional attributes set by Heartbeat before any adapter operation."""
+    dry_run: bool
+    owner_id: str | None
+
+
+class ReconciliationCapability(Protocol):
+    """Optional; absent means True. False finalizes uncertain sends immediately."""
+    can_reconcile: bool
+
+
 class ActionValidation(Protocol):
     """Optional preflight before reservations and outbound attempts."""
 

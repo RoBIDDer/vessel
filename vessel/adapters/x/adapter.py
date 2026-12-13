@@ -24,12 +24,12 @@ from vessel.adapters.x.prices import prices
 from vessel.adapters.x.time import query_time
 from vessel.core.prompt import quoted
 from vessel.http import Transport, TransportError
+from vessel.images.common import MAX_IMAGE_BYTES, checked_image as common_checked_image
 from vessel.types import BackoffSignal, FetchedImage, InboundEvent, Json, PollResult, ReconcileResult, Scope, ToolCall, ToolResult, ToolSpec, aware
 
 log = logging.getLogger(__name__)
 TWEET_FIELDS = "id,text,author_id,created_at,conversation_id,referenced_tweets,attachments"
 LINK = re.compile(r"https?://|www\.|\b[a-z0-9-]+\.[a-z]{2,}(/|\b)", re.IGNORECASE)
-MAX_IMAGE_BYTES = 5 * 1024 * 1024
 
 
 def post_media(item: Json) -> list[Json]:
@@ -38,15 +38,10 @@ def post_media(item: Json) -> list[Json]:
 
 
 def checked_image(data: bytes) -> str:
-    if len(data) > MAX_IMAGE_BYTES:
-        raise XError(400, "Image exceeds 5 MB", cost_usd=0)
-    if data.startswith(b"\x89PNG\r\n\x1a\n"):
-        return "image/png"
-    if data.startswith(b"\xff\xd8\xff"):
-        return "image/jpeg"
-    if data.startswith(b"RIFF") and data[8:12] == b"WEBP":
-        return "image/webp"
-    raise XError(400, "Only JPEG, PNG and WebP images are supported", cost_usd=0)
+    try:
+        return common_checked_image(data)
+    except ValueError as error:
+        raise XError(400, str(error), cost_usd=0) from None
 
 
 def _schema(properties: Json, required: list[str]) -> Json:

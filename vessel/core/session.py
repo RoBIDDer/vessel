@@ -588,6 +588,7 @@ class SessionRunner:
                 self.backoff.notice(signal, adapter.name, scope.key, now, action)
             outcome = signal.outcome or ("unknown" if signal.kind == "unknown" else "not_sent")
             unknown = attempt is not None and outcome == "unknown"
+            can_reconcile = getattr(adapter, "can_reconcile", True)
             if attempt is not None:
                 attempt["cost_usd"] = getattr(exc, "cost_usd", None)
             data = {"error": "result_unknown" if unknown else ("rejected" if spec.writes else "failed"),
@@ -595,12 +596,14 @@ class SessionRunner:
                     "platform_says": platform_quoted(adapter.name, now.astimezone(self.config.zone).isoformat(), signal.status, signal.says),
                     "action_taken": (f"this action will be checked against {getattr(adapter, 'label', adapter.name)} before anything else is sent in this conversation"
                                      if unknown else action)}
+            if unknown and not can_reconcile:
+                data["action_taken"] = self._unreconciled_message(adapter)
             if partial:
                 data["read"] = len(partial)
                 if scope.kind == "dm":
                     events = self.prepare_events(self.additional_events[-len(partial):], append=True)
                     data["messages"] = "\n\n".join(message_body(event, self.config) for event in events)
-            if unknown:
+            if unknown and can_reconcile:
                 attempt["status"] = "pending_reconciliation"
                 self.store.save()
                 limits.blocked = True
@@ -609,10 +612,10 @@ class SessionRunner:
                 if attempt is not None:
                     attempt["status"] = "confirmed"
                     attempt["result_error"] = True
-                    if call.arguments.get("images"):
+                    if call.arguments.get("images") and not unknown:
                         attempt["cache_result"] = False
-                    attempt["record"]["payload"].update({"result": data, "error": True, "delivered": False,
-                        "status": signal.status, "platform_says": signal.says[:2000], "action_taken": action})
+                    attempt["record"]["payload"].update({"result": data, "error": True, "delivered": None if unknown else False,
+                        "status": signal.status, "platform_says": signal.says[:2000], "action_taken": data["action_taken"]})
                     self.store.save()
                     self._finish_attempt(attempt_id, attempt, now)
                 else:
@@ -651,6 +654,10 @@ class SessionRunner:
                 result = replace(result, data=self.incoming.posts(result.data))
         return result
 
+    @staticmethod
+    def _unreconciled_message(adapter: Adapter) -> str:
+        return f"{getattr(adapter, 'label', adapter.name)} cannot confirm whether this was sent; it may have arrived"
+
     def _finish_attempt(self, attempt_id: str, attempt: Json, now: datetime) -> None:
         self.budget.settle(attempt["reservation"], attempt.get("cost_usd"), now)
         self.ledger.append(attempt["bucket"], attempt["record"])
@@ -679,10 +686,26 @@ class SessionRunner:
                 del self.store.data["attempts"][attempt_id]
                 self.store.save()
             else:
+                adapter = self.adapters.get(attempt["platform"])
+                if adapter is not None and not getattr(adapter, "can_reconcile", True):
+                    action = self._unreconciled_message(adapter)
+                    says = "send interrupted before its result was recorded"
+                    signal = BackoffSignal("unknown", says=says, outcome="unknown")
+                    self.backoff.apply(signal, adapter.name, now)
+                    self.backoff.notice(signal, adapter.name, attempt["scope"], now, action)
+                    data = {"error": "result_unknown", "status": None,
+                            "platform_says": platform_quoted(adapter.name, now.astimezone(self.config.zone).isoformat(), None, says),
+                            "action_taken": action}
+                    attempt.update(status="confirmed", result_error=True, cache_result=True)
+                    attempt["record"]["payload"].update(result=data, error=True, delivered=None,
+                                                       status=None, platform_says=says, action_taken=action)
+                    self.store.save()
+                    self._finish_attempt(attempt_id, attempt, now)
+                    log.info("action=outbound_recovered")
+                    continue
                 attempt["status"] = "pending_reconciliation"
                 self.store.save()
                 stamp = datetime.fromisoformat(attempt["record"]["ts"])
-                adapter = self.adapters.get(attempt["platform"])
                 if (adapter is not None and now - stamp >= timedelta(minutes=2) and not self.backoff.paused(now)
                         and not self.backoff.platform_paused(adapter.name, now)):
                     call = ToolCall("reconcile", f"{adapter.name}_reconcile")

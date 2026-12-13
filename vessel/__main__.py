@@ -21,6 +21,7 @@ import zlib
 from typing import Callable
 
 from vessel.adapters import build_adapter
+from vessel.adapters.telegram.client import TelegramError
 from vessel.adapters.x.auth import XAuth
 from vessel.adapters.x.chat import records
 from vessel.adapters.x.chat_crypto import ChatCryptoError, unlock_keys
@@ -221,7 +222,8 @@ def check_drawings(config: InstanceConfig, data_dir: Path, now: datetime) -> boo
 def check_instance(config: InstanceConfig, data_dir: Path, *, skip_model: bool, skip_memory: bool,
                    skip_replay: bool = False, skip_platform: bool = False, skip_image: bool = False,
                    draw: bool = False) -> int:
-    checked = replace(config, adapters={name: settings for name, settings in config.adapters.items() if settings["kind"] == "x"})
+    checked = replace(config, adapters={name: settings for name, settings in config.adapters.items()
+                                       if settings["kind"] in {"x", "telegram"}})
     missing = required_secrets(checked, model=not skip_model, memory=not skip_memory,
                                adapters=not skip_platform, chat=False, images=draw)
     if missing:
@@ -254,6 +256,29 @@ def check_instance(config: InstanceConfig, data_dir: Path, *, skip_model: bool, 
             passed = False
     if not skip_platform:
         for name, settings in config.adapters.items():
+            if settings["kind"] == "telegram" and settings.get("enabled", True):
+                try:
+                    adapter = build_adapter(name, settings, data_dir)
+                    result = adapter.client.request("getMe")
+                    username = result.get("username") if isinstance(result, dict) else None
+                    if not isinstance(username, str) or not username or not username.isascii() or not all(
+                            char.isalnum() or char == "_" for char in username):
+                        raise TelegramError(200, "unparsable Telegram bot identity", unparsable=True)
+                    print(f"Telegram: token works; bot @{adapter.client.clean(username)}")
+                    webhook = adapter.client.request("getWebhookInfo")
+                    if not isinstance(webhook, dict) or not isinstance(webhook.get("url"), str):
+                        raise TelegramError(200, "unparsable Telegram webhook information", unparsable=True)
+                    if webhook["url"]:
+                        print("Telegram: a webhook is set, so messages cannot be collected")
+                        passed = False
+                except TelegramError as error:
+                    status = error.status if error.status is not None else "unavailable"
+                    print(f"Telegram: check failed; HTTP {status}; {error.says}")
+                    passed = False
+                except Exception:
+                    print("Telegram: check failed; HTTP unavailable; Telegram check failed")
+                    passed = False
+                continue
             if settings["kind"] != "x" or not settings.get("enabled", True):
                 continue
             if not (data_dir / "x_tokens.json").is_file():

@@ -84,6 +84,10 @@ class Heartbeat:
         selected_images = image_providers if image_providers is not None else {
             name: build_image_provider(name, settings) for name, settings in config.images.get("models", {}).items()}
         for adapter in self.adapters.values():
+            if hasattr(adapter, "dry_run"):
+                adapter.dry_run = store.dry_run
+            if hasattr(adapter, "owner_id"):
+                adapter.owner_id = config.owner.get(adapter.name)
             if hasattr(adapter, "media_source"):
                 adapter.media_source = self.drawings.image
             if hasattr(adapter, "media_checkpoint"):
@@ -214,9 +218,9 @@ class Heartbeat:
             hook = getattr(adapter, "collect", None)
             if hook is None:
                 continue
-            previous = self.last_collected.setdefault(name, now)
+            previous = self.last_collected.get(name)
             minutes = getattr(adapter, "collect_minutes", 10)
-            if (now - previous).total_seconds() < minutes * 60:
+            if previous is not None and (now - previous).total_seconds() < minutes * 60:
                 continue
             self.last_collected[name] = now
             adapter.data = self.store.data["adapter_data"].setdefault(name, {})

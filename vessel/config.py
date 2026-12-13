@@ -324,7 +324,18 @@ def memory_config(value: Any, *, ov_mode: bool = False) -> Json:
 
 
 def adapter_config(platform: str, value: Any) -> Json:
-    if isinstance(value, dict) and value.get("kind") == "x":
+    if isinstance(value, dict) and value.get("kind") == "telegram":
+        value = dict(table(value, {"kind", "token_env", "enabled", "collect_minutes"},
+                           {"kind", "token_env"}, "adapter.telegram"))
+        if platform != "telegram":
+            raise ConfigError("Telegram adapter name must be telegram")
+        env_name(value["token_env"])
+        minutes = number(value.get("collect_minutes", 10), "collect_minutes", positive=True)
+        if minutes > 720:
+            raise ConfigError("Telegram collect_minutes must not exceed 720")
+        value["collect_minutes"] = minutes
+        value.setdefault("enabled", True)
+    elif isinstance(value, dict) and value.get("kind") == "x":
         from vessel.adapters.x.prices import DEFAULT_PRICES
 
         value = dict(table(value, {"kind", "enabled", "account_id", "client_id_env", "client_secret_env",

@@ -67,9 +67,9 @@ def test_collect_intervals_continue_during_pauses_and_exhaustion_without_waking(
     else:
         minutes = 6
     assert wakes == [NOW + timedelta(minutes=minutes)]
-    expected = [] if mode == "dry_run" else [NOW + timedelta(minutes=m) for m in range(2, minutes + 1, 2)]
+    expected = [] if mode == "dry_run" else [NOW + timedelta(minutes=m) for m in range(0, minutes + 1, 2)]
     assert telegram.collected == expected
-    assert x.collected == ([] if mode == "dry_run" else [NOW + timedelta(minutes=m) for m in range(3, minutes + 1, 3)])
+    assert x.collected == ([] if mode == "dry_run" else [NOW + timedelta(minutes=m) for m in range(0, minutes + 1, 3)])
     assert not run.provider.calls and not run.store.data["attempts"]
     assert json.dumps(run.store.data["backoff"], sort_keys=True) == before
     assert "private collection failure" not in caplog.text
@@ -84,11 +84,11 @@ def test_collect_with_no_allowance_and_all_platforms_paused_still_runs(runtime: 
     run.engine.backoff.apply(BackoffSignal("global_pause", until=NOW + timedelta(hours=1)), "telegram", NOW)
     run.engine.collect(NOW)
     run.engine.collect(NOW + timedelta(seconds=59))
-    assert not telegram.collected
+    assert telegram.collected == [NOW]
     run.engine.collect(NOW + timedelta(minutes=1))
-    assert telegram.collected == [NOW + timedelta(minutes=1)]
+    assert telegram.collected == [NOW, NOW + timedelta(minutes=1)]
     run.engine.collect(NOW + timedelta(seconds=61))
-    assert len(telegram.collected) == 1 and not run.provider.calls and not telegram.polled
+    assert len(telegram.collected) == 2 and not run.provider.calls and not telegram.polled
 
 
 def test_exhausted_run_loop_collects_between_budget_checks(runtime: RuntimeFactory,
@@ -99,7 +99,7 @@ def test_exhausted_run_loop_collects_between_budget_checks(runtime: RuntimeFacto
     timer = EventClock()
     assert run_loop(run.engine, clock=lambda: NOW + timedelta(seconds=timer.now()), sleep=timer.sleep,
                     should_stop=lambda: timer.now() >= 240, jitter=lambda low, high: 1) == 0
-    assert telegram.collected == [NOW + timedelta(minutes=m) for m in (1, 2, 3)]
+    assert telegram.collected == [NOW + timedelta(minutes=m) for m in (0, 1, 2, 3)]
     assert not run.provider.calls and not telegram.polled
     assert timer.sleeps == [60, 60, 60, 60]
 
@@ -113,7 +113,7 @@ def test_collect_failure_does_not_skip_another_collector(runtime: RuntimeFactory
     run = runtime(adapters={"x": x, "telegram": telegram})
     run.engine.collect(NOW)
     run.engine.collect(NOW + timedelta(minutes=1))
-    assert x.collected == telegram.collected == [NOW + timedelta(minutes=1)]
+    assert x.collected == telegram.collected == [NOW, NOW + timedelta(minutes=1)]
     assert not run.store.data["backoff"]
 
 

@@ -80,6 +80,8 @@ def recent_history(ledger: Ledger, memory: Memory, scope: Scope, events: list[Js
                         continue
                     target = f" · target {args['target_id']}" if "target_id" in args else ""
                     status = "failed" if payload.get("error", False) else "success"
+                    if "delivered" in payload and payload["delivered"] is None:
+                        status = "may or may not have been sent"
                     if payload.get("delivered") is False:
                         status = f"not sent (HTTP {payload.get('status')})"
                     text = f"{stamp.isoformat()} · you ({call['name']}){target} · {status}\n{quote_body(args.get('text', ''))}"

@@ -2,7 +2,7 @@
 
 from pathlib import Path
 
-from vessel.config import resolve_secret
+from vessel.config import adapter_config, resolve_secret
 from vessel.fakes import FakeAdapter
 from vessel.http import Transport
 from vessel.interfaces import Adapter
@@ -14,6 +14,11 @@ def build_adapter(name: str, settings: Json, data_dir: Path, transport: Transpor
         prices = settings.get("prices", {})
         return FakeAdapter(name, write_price=prices.get("write", 0), read_price=prices.get("read", 0),
                            poll_price=prices.get("poll", 0))
+    if settings["kind"] == "telegram":
+        from vessel.adapters.telegram import TelegramAdapter
+
+        settings = adapter_config(name, settings)
+        return TelegramAdapter(settings, data_dir, resolve_secret(settings["token_env"]), transport)
     if settings["kind"] == "x" and name == "x":
         from vessel.adapters.x import XAdapter
 
