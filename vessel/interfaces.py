@@ -80,6 +80,18 @@ class Adapter(Protocol):
     def reconcile(self, attempt: Json, now: datetime) -> ReconcileResult: ...
 
 
+class SharedTools(Protocol):
+    """Optional read-only tools available inside other platforms' DM and group sessions."""
+
+    def shared_tools(self) -> list[ToolSpec]: ...
+
+
+class WakeReset(Protocol):
+    """Optional hook called once at the start of each wake."""
+
+    def start_wake(self) -> None: ...
+
+
 class ConversationDone(Protocol):
     """Optional adapter hook for a normally completed private or group session."""
 

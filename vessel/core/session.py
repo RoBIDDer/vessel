@@ -224,16 +224,19 @@ class SessionRunner:
             tools.append(next_wake_tool(self.config.heartbeat.max_sleep_minutes))
         bindings: dict[str, tuple[Adapter, ToolSpec]] = {}
         for name, adapter in self.adapters.items():
-            if scope.kind != "main" and name != scope.platform:
-                continue
-            if scope.kind == "group":
+            shared = scope.kind != "main" and name != scope.platform
+            if shared:
+                additions = getattr(adapter, "shared_tools", lambda: [])()
+            elif scope.kind == "group":
                 additions = getattr(adapter, "group_tools", lambda: [])()
             else:
                 additions = adapter.public_tools() if scope.kind == "main" else adapter.conversation_tools()
             for spec in additions:
+                if shared and spec.writes is not False:
+                    raise ValueError("Shared tools must be read-only")
                 if spec.name in {tool.name for tool in tools}:
                     raise ValueError("Duplicate tool name")
-                if scope.kind in {"dm", "group"}:
+                if scope.kind in {"dm", "group"} and not shared:
                     parameters = dict(spec.parameters)
                     forbidden = {"recipient", "recipient_id", "conversation_id", "user_id", "target", "target_id", "to"}
                     parameters["properties"] = {key: value for key, value in parameters.get("properties", {}).items() if key not in forbidden}
@@ -296,7 +299,7 @@ class SessionRunner:
         return ToolResult([{"id": item["id"], "name": item["name"], "shows": item["card"]["shows"],
                             "use_when": item["card"]["use_when"]} for item in items])
 
-    def _incoming_image(self, call: ToolCall, now: datetime) -> ToolResult:
+    def _incoming_image(self, call: ToolCall, now: datetime, *, origin_scope: str = "main") -> ToolResult:
         args = call.arguments
         ref = args.get("ref")
         if not isinstance(ref, str) or ref not in self.incoming.items:
@@ -329,6 +332,8 @@ class SessionRunner:
                 origin = {"kind": source["kind"], "date": now.astimezone(self.config.zone).date().isoformat()}
                 if source["kind"] == "x_post":
                     origin["post_id"] = source["post_id"]
+                elif source["kind"] == "bilibili_cover":
+                    origin["bvid"] = source["bvid"]
                 else:
                     origin["author_id"] = source["author_id"]
                     if source["kind"] == "telegram_photo" and source.get("group"):
@@ -347,6 +352,10 @@ class SessionRunner:
             self.budget.settle(token, getattr(error, "cost_usd", None), now)
             signal = adapter.classify_error(error)
             self.backoff.apply(signal, adapter.name, now)
+            if signal.kind == "global_pause":
+                action = self.backoff.action(signal, adapter.name, now, self.config.zone,
+                                             label=getattr(adapter, "label", adapter.name))
+                self.backoff.notice(signal, adapter.name, origin_scope, now, action)
             return ToolResult({"error": "Image is temporarily unavailable", "platform_says":
                                platform_quoted(adapter.name, now.isoformat(), signal.status, signal.says)}, error=True)
         self.budget.settle(token, image.cost_usd, now)
@@ -448,7 +457,7 @@ class SessionRunner:
     def _core(self, call: ToolCall, scope: Scope, reminders: list[dict[str, str]], now: datetime) -> ToolResult:
         args = call.arguments
         if call.name in {"image_view", "sticker_save"}:
-            return self._incoming_image(call, now)
+            return self._incoming_image(call, now, origin_scope=scope.key)
         if call.name == "sticker_search":
             return self._sticker_search(args["query"])
         if call.name in {"draw", "drawing_view", "drawing_list", "drawing_name"}:
@@ -511,7 +520,8 @@ class SessionRunner:
         if self.blocked_scope(scope):
             limits.blocked = True
             return ToolResult("Session has an outbound attempt requiring reconciliation", error=True)
-        call = fixed_recipient(call, scope)
+        if scope.kind in {"dm", "group"} and adapter.name == scope.platform:
+            call = fixed_recipient(call, scope)
         adapter.data = self.store.data["adapter_data"].setdefault(adapter.name, {})
         validate = getattr(adapter, "validate", None)
         error = validate(call) if validate is not None else None
@@ -540,9 +550,9 @@ class SessionRunner:
             target = call.arguments.get(spec.target_arg)
             if not isinstance(target, str) or (adapter.name, target) not in scope.targets:
                 return ToolResult("Target is not present in this round's context", error=True)
-        elif scope.kind == "dm":
+        elif scope.kind == "dm" and adapter.name == scope.platform:
             target = scope.user_id
-        elif scope.kind == "group":
+        elif scope.kind == "group" and adapter.name == scope.platform:
             target = scope.conversation_id
         key = self._fingerprint(call, scope)
         round_id = self.store.data["session_rounds"][scope.key]
@@ -685,6 +695,8 @@ class SessionRunner:
                 limits.sent += 1
             elif isinstance(result.data, list):
                 result = replace(result, data=self.incoming.posts(result.data))
+            elif isinstance(result.data, dict):
+                result = replace(result, data=self.incoming.attach(result.data))
         return result
 
     @staticmethod

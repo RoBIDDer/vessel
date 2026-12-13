@@ -18,9 +18,12 @@ import sys
 from threading import Event
 import time
 import zlib
-from typing import Callable
+from typing import Callable, cast
 
 from vessel.adapters import build_adapter
+from vessel.adapters.bilibili import BilibiliAdapter
+from vessel.adapters.bilibili.auth import days_remaining, is_expired, masked_uid
+from vessel.adapters.bilibili.client import BilibiliError
 from vessel.adapters.telegram.client import TelegramError
 from vessel.adapters.telegram.groups import check as check_telegram_groups
 from vessel.adapters.x.auth import XAuth
@@ -224,7 +227,7 @@ def check_instance(config: InstanceConfig, data_dir: Path, *, skip_model: bool, 
                    skip_replay: bool = False, skip_platform: bool = False, skip_image: bool = False,
                    draw: bool = False) -> int:
     checked = replace(config, adapters={name: settings for name, settings in config.adapters.items()
-                                       if settings["kind"] in {"x", "telegram"}})
+                                       if settings["kind"] in {"x", "telegram", "bilibili"}})
     missing = required_secrets(checked, model=not skip_model, memory=not skip_memory,
                                adapters=not skip_platform, chat=False, images=draw)
     if missing:
@@ -257,6 +260,10 @@ def check_instance(config: InstanceConfig, data_dir: Path, *, skip_model: bool, 
             passed = False
     if not skip_platform:
         for name, settings in config.adapters.items():
+            if settings["kind"] == "bilibili" and settings.get("enabled", True):
+                if bilibili_auth_command(config, data_dir, "check") != 0:
+                    passed = False
+                continue
             if settings["kind"] == "telegram" and settings.get("enabled", True):
                 adapter = None
                 result = None
@@ -311,6 +318,52 @@ def check_instance(config: InstanceConfig, data_dir: Path, *, skip_model: bool, 
             finally:
                 record_check_cost(data_dir, now, amount, "check_x")
     return 0 if passed else 1
+
+
+def bilibili_auth_command(config: InstanceConfig, data_dir: Path, command: str) -> int:
+    settings = config.adapters.get("bilibili", {})
+    if settings.get("kind") != "bilibili":
+        print("Bilibili: the instance has no Bilibili adapter")
+        return 1
+    try:
+        adapter = cast(BilibiliAdapter, build_adapter("bilibili", settings, data_dir))
+        auth, client = adapter.auth, adapter.client
+        if command == "logout":
+            auth.logout()
+            print("Bilibili: logged out locally")
+            return 0
+        if command == "login":
+            if not auth.login(print, sleep=client.sleep):
+                return 1
+            print("Bilibili: login saved")
+            return 0
+        data = client.nav()
+        cred = auth.load()
+        now = client.clock()
+        renew = f"vessel bilibili-auth login --data {data_dir}"
+        if not cred:
+            print("Bilibili: not logged in")
+            if command == "check":
+                print(f"To log in, run {renew}")
+        elif is_expired(cred, now) or data.get("isLogin") is not True:
+            print("Bilibili: login expired")
+            if command == "check":
+                print(f"Scan again with {renew}")
+        else:
+            uid = masked_uid(str(data.get("mid") or cred["dedeuserid"]))
+            name = "".join(c for c in client.clean(str(data.get("uname", ""))) if c.isprintable())[:100]
+            days = days_remaining(cred, now)
+            expiry = f"; expires in {days} days" if days is not None else ""
+            print(f"Bilibili: logged in as {name} ({uid}){expiry}")
+            if command == "check" and days is not None and days <= 14:
+                print(f"Bilibili: login expires soon. Scan again with {renew}")
+        return 0
+    except BilibiliError as error:
+        status = error.status if error.status is not None else "unavailable"
+        print(f"Bilibili: {command} failed; HTTP {status}; {error.says}")
+    except (OSError, ValueError, TypeError):
+        print(f"Bilibili: {command} failed; check the response and local data directory")
+    return 1
 
 
 def x_auth_command(config: InstanceConfig, data_dir: Path, command: str, url: str | None) -> int:
@@ -476,6 +529,12 @@ def main(argv: list[str] | None = None) -> int:
     check.add_argument("--skip-platform", action="store_true")
     check.add_argument("--skip-image", action="store_true")
     check.add_argument("--draw", action="store_true")
+    bili = commands.add_parser("bilibili-auth", help="Manage local Bilibili login")
+    bili_commands = bili.add_subparsers(dest="auth_command", required=True)
+    for command in ("login", "status", "logout"):
+        subcommand = bili_commands.add_parser(command)
+        subcommand.add_argument("--instance", type=Path)
+        subcommand.add_argument("--data", type=Path)
     auth = commands.add_parser("x-auth", help="Authorize the X adapter")
     auth_commands = auth.add_subparsers(dest="auth_command", required=True)
     for command in ("init", "paste", "status"):
@@ -539,6 +598,8 @@ def main(argv: list[str] | None = None) -> int:
             return check_instance(config, data_dir, skip_model=args.skip_model, skip_memory=args.skip_memory,
                                   skip_replay=args.skip_replay, skip_platform=args.skip_platform,
                                   skip_image=args.skip_image, draw=args.draw)
+        if args.command == "bilibili-auth":
+            return bilibili_auth_command(config, data_dir, args.auth_command)
         if args.command == "x-auth":
             return x_auth_command(config, data_dir, args.auth_command, getattr(args, "url", None))
         if args.command == "x-chat":

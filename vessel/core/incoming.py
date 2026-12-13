@@ -33,6 +33,8 @@ class IncomingImages:
             identity = ("x_chat", source["conversation_id"], source["event_id"], source["media_hash_key"])
         elif source["kind"] == "telegram_photo":
             identity = ("telegram_photo", source["conversation_id"], source["event_id"], source["file_id"])
+        elif source["kind"] == "bilibili_cover":
+            identity = ("bilibili_cover", source["bvid"])
         else:
             raise ValueError("Unsupported image source")
         if identity not in self.identities:
@@ -40,6 +42,21 @@ class IncomingImages:
             self.identities[identity] = ref
             self.items[ref] = IncomingImage(deepcopy(source))
         return self.identities[identity]
+
+    def attach(self, payload: Json) -> Json:
+        prepared = deepcopy(payload)
+
+        def attach_cover(item: Json) -> None:
+            if isinstance(item.get("cover_media"), dict):
+                ref = self.register(item.pop("cover_media"))
+                item.update(cover_ref=ref, cover=f"[image {ref}]")
+
+        attach_cover(prepared)
+        if isinstance(prepared.get("videos"), list):
+            for video in prepared["videos"]:
+                if isinstance(video, dict):
+                    attach_cover(video)
+        return prepared
 
     def events(self, events: list[Json]) -> list[Json]:
         prepared = deepcopy(events)

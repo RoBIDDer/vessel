@@ -143,8 +143,10 @@ class DrawingStore:
         return self._add(data, mime, meta, "d")
 
     def collect(self, data: bytes, mime: str, source: Json) -> Json:
-        if source.get("kind") not in {"x_post", "x_chat", "telegram_photo"}:
+        if source.get("kind") not in {"x_post", "x_chat", "telegram_photo", "bilibili_cover"}:
             raise ValueError("Invalid collected image source")
+        if source["kind"] == "bilibili_cover" and not re.fullmatch(r"BV[0-9A-Za-z]{10}", source.get("bvid", "")):
+            raise ValueError("Invalid Bilibili cover ID")
         return self._add(data, mime, {"source": source}, "c")
 
     def _add(self, data: bytes, mime: str, meta: Json, prefix: str) -> Json:
@@ -162,6 +164,9 @@ class DrawingStore:
         item.update({"id": f"{prefix}{sequence:04d}", "name": name, "mime": mime,
                      "created_at": aware(self.clock()).isoformat(), "uploaded": False})
         item["source"] = deepcopy(meta.get("source", {"kind": "drawn"}))
+        if prefix == "c" and item["source"]["kind"] == "bilibili_cover":
+            # Preserve the common source schema as well as the cover's origin.bvid.
+            item["origin"] = {"bvid": item["source"]["bvid"]}
         atomic_bytes(self.directory / (item["id"] + EXTENSIONS[mime]), data)
         if name:
             for previous in self.data["items"]:
@@ -220,6 +225,8 @@ class DrawingStore:
             origin = f"drawn by me, {day}."
         elif source["kind"] == "x_post":
             origin = f"saved from https://x.com/i/status/{source['post_id']}, {day}."
+        elif source["kind"] == "bilibili_cover":
+            origin = f"saved from Bilibili video {source['bvid']}, {day}."
         else:
             platform = "telegram" if source["kind"] == "telegram_photo" else "x"
             context = "group" if source.get("group") else "private"

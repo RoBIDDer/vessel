@@ -429,6 +429,10 @@ class Heartbeat:
         return records
 
     def _run(self, now: datetime, limits: Limits, wake: Wake) -> None:
+        for adapter in self.adapters.values():
+            start_wake = getattr(adapter, "start_wake", None)
+            if start_wake is not None:
+                start_wake()
         hb = self.config.heartbeat
         if self.backoff.paused(now):
             log.info("action=global_pause")

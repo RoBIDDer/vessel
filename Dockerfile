@@ -5,6 +5,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     TZ=UTC
 WORKDIR /app
 COPY pyproject.toml README.md LICENSE ./
+COPY NOTICE ./
 COPY vessel/ ./vessel/
 RUN pip install --no-cache-dir --retries 10 --timeout 60 -e '.[dev]'
 # Read at runtime for version-update notices (vessel/core/lifecycle.py).

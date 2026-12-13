@@ -321,7 +321,18 @@ def memory_config(value: Any, *, ov_mode: bool = False) -> Json:
 
 
 def adapter_config(platform: str, value: Any) -> Json:
-    if isinstance(value, dict) and value.get("kind") == "telegram":
+    if isinstance(value, dict) and value.get("kind") == "bilibili":
+        value = dict(table(value, {"kind", "enabled", "max_requests_per_wake", "timeout_seconds"},
+                           {"kind"}, "adapter.bilibili"))
+        if platform != "bilibili":
+            raise ConfigError("Bilibili adapter name must be bilibili")
+        limit = integer(value.get("max_requests_per_wake", 60), "max_requests_per_wake")
+        if limit > 200:
+            raise ConfigError("Bilibili max_requests_per_wake must not exceed 200")
+        value["max_requests_per_wake"] = limit
+        value["timeout_seconds"] = number(value.get("timeout_seconds", 30), "timeout_seconds", positive=True)
+        value.setdefault("enabled", True)
+    elif isinstance(value, dict) and value.get("kind") == "telegram":
         value = dict(table(value, {"kind", "token_env", "enabled", "collect_minutes", "groups", "blocked_groups"},
                            {"kind", "token_env"}, "adapter.telegram"))
         if platform != "telegram":

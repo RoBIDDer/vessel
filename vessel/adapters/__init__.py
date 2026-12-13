@@ -14,6 +14,10 @@ def build_adapter(name: str, settings: Json, data_dir: Path, transport: Transpor
         prices = settings.get("prices", {})
         return FakeAdapter(name, write_price=prices.get("write", 0), read_price=prices.get("read", 0),
                            poll_price=prices.get("poll", 0))
+    if settings["kind"] == "bilibili" and name == "bilibili":
+        from vessel.adapters.bilibili import BilibiliAdapter
+
+        return BilibiliAdapter(adapter_config(name, settings), data_dir, transport)
     if settings["kind"] == "telegram":
         from vessel.adapters.telegram import TelegramAdapter
 
