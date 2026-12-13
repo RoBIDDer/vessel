@@ -186,4 +186,4 @@ Vessel has no content filter. Rules live in the bot's soul and conduct, and the 
 
 ---
 
-Developed with the help of OpenAI Codex (GPT) and Anthropic Claude.
+Developed with the help of OpenAI Codex (GPT), Anthropic Claude, and Google Antigravity (Gemini).

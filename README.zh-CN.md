@@ -186,4 +186,4 @@ Vessel 没有内容过滤。规矩写在 Bot 的灵魂和准则里，由模型�
 
 ---
 
-本项目由 OpenAI Codex（GPT）和 Anthropic Claude 协助开发。
+本项目由 OpenAI Codex（GPT）、Anthropic Claude 和 Google Antigravity（Gemini）协助开发。
