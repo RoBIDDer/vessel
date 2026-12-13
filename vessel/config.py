@@ -322,7 +322,7 @@ def memory_config(value: Any, *, ov_mode: bool = False) -> Json:
 
 def adapter_config(platform: str, value: Any) -> Json:
     if isinstance(value, dict) and value.get("kind") == "telegram":
-        value = dict(table(value, {"kind", "token_env", "enabled", "collect_minutes"},
+        value = dict(table(value, {"kind", "token_env", "enabled", "collect_minutes", "groups"},
                            {"kind", "token_env"}, "adapter.telegram"))
         if platform != "telegram":
             raise ConfigError("Telegram adapter name must be telegram")
@@ -332,6 +332,12 @@ def adapter_config(platform: str, value: Any) -> Json:
             raise ConfigError("Telegram collect_minutes must not exceed 720")
         value["collect_minutes"] = minutes
         value.setdefault("enabled", True)
+        if "groups" in value:
+            groups = value["groups"]
+            if (not isinstance(groups, list) or len(groups) > 20
+                    or any(not isinstance(item, str) or not re.fullmatch(r"-[1-9][0-9]*", item) for item in groups)
+                    or len(set(groups)) != len(groups)):
+                raise ConfigError("Telegram groups must be at most 20 distinct negative numeric ID strings")
     elif isinstance(value, dict) and value.get("kind") == "x":
         from vessel.adapters.x.prices import DEFAULT_PRICES
 

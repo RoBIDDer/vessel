@@ -71,7 +71,8 @@ def group_message_body(events: list[Json], config: InstanceConfig) -> str:
         if raw.get("own"):
             author = "you"
         else:
-            author = who(event["platform"], event["author_id"], config)
+            author = (f'{event["platform"]}:{event["author_id"]}' if raw.get("anonymous") else
+                      who(event["platform"], event["author_id"], config))
             if raw.get("name"):
                 author += f' "{group_name(raw["name"])}"'
             if raw.get("mention"):

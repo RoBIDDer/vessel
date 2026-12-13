@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import Callable
 
 from vessel.adapters.telegram.client import TelegramClient, TelegramError
-from vessel.adapters.telegram import inbox
+from vessel.adapters.telegram import groups, inbox
 from vessel.adapters.telegram.messages import convert
 from vessel.http import Transport
 from vessel.images.common import MAX_IMAGE_BYTES, checked_image, dimensions
@@ -50,6 +50,23 @@ class TelegramAdapter:
         self.data: Json = {}
         # Delay loading (and corrupt-file recovery) until the core has set dry_run.
         self._inbox: Json | None = None
+        self.groups = groups.GroupStore(data_dir / "telegram_groups.json", settings.get("groups", []))
+        self._bot: tuple[str, str] | None = None
+
+    def _group_store(self) -> groups.GroupStore:
+        self.groups.dry_run = self.dry_run
+        return self.groups
+
+    def _identity(self) -> tuple[str, str]:
+        if self._bot is None:
+            result = self.client.request("getMe")
+            identity = result.get("id") if isinstance(result, dict) else None
+            username = result.get("username") if isinstance(result, dict) else None
+            if (type(identity) is not int or identity <= 0 or not isinstance(username, str) or not username
+                    or not username.isascii() or not all(char.isalnum() or char == "_" for char in username)):
+                raise self.client.error(200, "unparsable Telegram bot identity", unparsable=True)
+            self._bot = str(identity), username
+        return self._bot
 
     @property
     def mailbox(self) -> Json:
@@ -77,6 +94,13 @@ class TelegramAdapter:
     def _fetch(self) -> None:
         if self.dry_run:
             return
+        bot_id, username = self._identity() if self.groups.configured else ("", "")
+        group_store = self._group_store()
+        now = aware(self.clock())
+        retained = deepcopy(group_store.data(now))
+        groups.trim(retained, now)
+        if retained != group_store.data(now):
+            group_store.save(retained)
         self._contacts()
         for _ in range(20):
             offset = self.mailbox["offset"]
@@ -92,6 +116,7 @@ class TelegramAdapter:
                     self._save(updated)
                 return
             updated = deepcopy(self.mailbox)
+            group_page = deepcopy(group_store.data(now))
             contacts = deepcopy(self.data.get("contacts", {}))
             next_offset: int | None = None
             for update in page:
@@ -105,6 +130,10 @@ class TelegramAdapter:
                         continue
                     if not isinstance(message, dict):
                         raise ValueError
+                    chat = message.get("chat")
+                    if isinstance(chat, dict) and chat.get("type") in {"group", "supergroup"}:
+                        group_store.receive(group_page, message, now, bot_id, username)
+                        continue
                     converted = convert(message)
                     if converted is None:
                         continue
@@ -127,6 +156,9 @@ class TelegramAdapter:
             updated["offset"] = next_offset
             inbox.trim(updated, self.owner_id)
             inbox.trim_contacts(contacts, self.owner_id)
+            groups.trim(group_page, now)
+            if group_page != group_store.data(now):
+                group_store.save(group_page)
             self._save(updated)
             self.data["contacts"] = contacts
             # Only the next request acknowledges this page, after both messages and offset are durable.
@@ -141,13 +173,48 @@ class TelegramAdapter:
         return PollResult(cost_usd=0)
 
     def public_tools(self) -> list[ToolSpec]:
-        return [ToolSpec("telegram_dm_open", "Open a listed conversation or a known contact, even with no unread messages. "
+        tools = [ToolSpec("telegram_dm_open", "Open a listed conversation or a known contact, even with no unread messages. "
                 "Bodies stay out of the main session; a private session runs after this session ends. "
                 "The optional note is shown inside that private session.",
                 schema({"conversation": {"type": "string"}, "count": {"type": "integer", "minimum": 1, "default": 10},
                         "note": {"type": "string", "maxLength": 500}}, ["conversation"]), price_usd=0),
             ToolSpec("telegram_dm_contacts", "List recent contacts. Telegram only lets you message people who have first messaged you.",
                      schema({}, []), price_usd=0)]
+        if self.groups.configured:
+            tools.append(ToolSpec("telegram_group_open", "Open new mentions in a listed group. Bodies stay out of the main session; "
+                "a group session runs after this session ends. Before/after are the number of messages around EACH mention, "
+                "in the same topic; more context spends more allowance. The optional note is shown inside that group session.",
+                schema({"group": {"type": "string"}, "mentions": {"type": "integer", "minimum": 1, "maximum": 50, "default": 5},
+                        "before": {"type": "integer", "minimum": 0, "maximum": 100, "default": 10},
+                        "after": {"type": "integer", "minimum": 0, "maximum": 100, "default": 10},
+                        "note": {"type": "string", "maxLength": 500}}, ["group"]), price_usd=0))
+        return tools
+
+    def group_tools(self) -> list[ToolSpec]:
+        if not self.groups.configured:
+            return []
+        return [ToolSpec("telegram_group_read", "Read more around a mention already shown in this group session. "
+                "Mention is the message number in brackets; before/after each allow 0-100 messages in the same topic. "
+                "Only messages not yet shown are returned; more context spends more allowance.",
+                schema({"mention": {"type": "string"}, "before": {"type": "integer", "minimum": 0, "maximum": 100},
+                        "after": {"type": "integer", "minimum": 0, "maximum": 100}}, ["mention", "before", "after"]), price_usd=0),
+            ToolSpec("telegram_group_reply", "Reply under a mention already shown in this group session. Code fixes the group. "
+                "Plain text only; maximum 4096 UTF-16 code units, or 1024 with up to 10 images (drawing IDs or names).",
+                schema({"mention": {"type": "string"}, "text": {"type": "string"},
+                        "images": {"type": "array", "items": {"type": "string"}, "maxItems": 10}}, ["mention"]),
+                writes=True, price_usd=0)]
+
+    def group_listing(self) -> list[Json]:
+        return self._group_store().listing(aware(self.clock()), self.owner_id)
+
+    def group_messages(self, scope: Scope) -> tuple[InboundEvent, ...]:
+        if scope.kind != "group" or scope.platform != self.name or scope.conversation_id not in self.groups.configured:
+            return ()
+        return self._group_store().initial(scope.conversation_id, aware(self.clock()))
+
+    def conversation_done(self, scope: Scope) -> None:
+        if scope.kind == "group" and scope.platform == self.name:
+            self._group_store().done(scope.conversation_id, aware(self.clock()))
 
     def conversation_tools(self) -> list[ToolSpec]:
         return [ToolSpec("telegram_dm_reply", "Reply to this private conversation; code fixes the recipient. "
@@ -162,17 +229,32 @@ class TelegramAdapter:
         args = call.arguments
         if not isinstance(args, dict):
             return "Telegram tool arguments must be an object"
+        if call.name == "telegram_group_open":
+            if not isinstance(args.get("group"), str):
+                return "Group must be a listed Telegram group"
+            count = args.get("mentions", 5)
+            if type(count) is not int or not 1 <= count <= 50:
+                return "Mentions must be an integer from 1 to 50"
+        if call.name in {"telegram_group_open", "telegram_group_read"}:
+            for name in ("before", "after"):
+                count = args.get(name, 10 if call.name == "telegram_group_open" else None)
+                if type(count) is not int or not 0 <= count <= 100:
+                    return "Before and after must be integers from 0 to 100"
+        if call.name in {"telegram_group_read", "telegram_group_reply"}:
+            mention = args.get("mention")
+            if not isinstance(mention, str) or not mention.isascii() or not mention.isdigit() or mention.startswith("0"):
+                return "Mention must be a message number shown in this group session"
         if call.name in {"telegram_dm_open", "telegram_dm_read_more"}:
             count = args.get("count", 10 if call.name == "telegram_dm_open" else None)
             if type(count) is not int or count < 1:
                 return "Count must be an integer of at least 1"
-        if call.name == "telegram_dm_open":
-            if not isinstance(args.get("conversation"), str):
+        if call.name in {"telegram_dm_open", "telegram_group_open"}:
+            if call.name == "telegram_dm_open" and not isinstance(args.get("conversation"), str):
                 return "Conversation must be a known Telegram contact"
             note = args.get("note", "")
             if not isinstance(note, str) or len(note) > 500:
                 return "Note must be a string of at most 500 characters"
-        if call.name == "telegram_dm_reply":
+        if call.name in {"telegram_dm_reply", "telegram_group_reply"}:
             text, images = args.get("text", ""), args.get("images", [])
             if not isinstance(text, str):
                 return "Text must be a string"
@@ -225,6 +307,8 @@ class TelegramAdapter:
         if invalid:
             return ToolResult(invalid, error=True, cost_usd=0)
         args = call.arguments
+        if call.name.startswith("telegram_group_"):
+            return self._execute_group(call, scope)
         if call.name in {"telegram_dm_open", "telegram_dm_contacts"}:
             if scope.kind != "main":
                 return ToolResult("This tool is only available in the main session", error=True, cost_usd=0)
@@ -261,7 +345,67 @@ class TelegramAdapter:
             return self._send(scope, args.get("text", ""), args.get("images", []))
         return ToolResult("Unknown Telegram tool", error=True, cost_usd=0)
 
+    def _execute_group(self, call: ToolCall, scope: Scope) -> ToolResult:
+        store = self._group_store()
+        args = call.arguments
+        now = aware(self.clock())
+        if call.name == "telegram_group_open":
+            if scope.kind != "main":
+                return ToolResult("This tool is only available in the main session", error=True, cost_usd=0)
+            identity = args["group"]
+            if identity not in store.configured:
+                return ToolResult("Unknown Telegram group; choose a listed group", error=True, cost_usd=0)
+            try:
+                self._fetch()
+            except Exception:
+                log.info("action=telegram_group_open_fetch_failed")
+            count, earlier = store.open(identity, args.get("mentions", 5), args.get("before", 10), args.get("after", 10), now)
+            if not count:
+                return ToolResult("No new mentions in this group", error=True, cost_usd=0)
+            return ToolResult({"mentions": count, "earlier_mentions": earlier,
+                "message": "This group will be processed after this session ends"}, cost_usd=0,
+                opened=(OpenedConversation(identity, "", args.get("note") or None, kind="group"),))
+        identity = scope.conversation_id
+        if (scope.kind != "group" or scope.platform != self.name or identity not in store.configured
+                or args.get("conversation_id", identity) != identity):
+            return ToolResult("Telegram group recipient does not match the session", error=True, cost_usd=0)
+        if call.name not in {"telegram_group_read", "telegram_group_reply"}:
+            return ToolResult("Unknown Telegram tool", error=True, cost_usd=0)
+        anchor = store.mention(identity, args["mention"])
+        if anchor is None:
+            return ToolResult("Mention was not shown in this group session", error=True, cost_usd=0)
+        if call.name == "telegram_group_read":
+            try:
+                self._fetch()
+            except Exception:
+                log.info("action=telegram_group_read_fetch_failed")
+            events = store.read(identity, anchor, args["before"], args["after"], now)
+            return ToolResult({"read": len(events)} if events else {"read": 0, "message": "Nothing more in that range"},
+                              events=events, cost_usd=0)
+        if self.dry_run:
+            return ToolResult({"dry_run": True}, cost_usd=0)
+        params: Json = {"reply_parameters": {"message_id": anchor["message_id"], "allow_sending_without_reply": True}}
+        if anchor["thread_id"] is not None:
+            params["message_thread_id"] = anchor["thread_id"]
+        group = store.data(now)["groups"][identity]
+        text, images = args.get("text", ""), args.get("images", [])
+        result = self._send_request(group["chat_id"], identity, text, images, params)
+        number = result.data["message_id"]
+        try:
+            store.sent(identity, number[0] if isinstance(number, list) else number, self._identity()[0], text, images, anchor, now)
+        except Exception:
+            log.info("action=telegram_group_sent_save_failed")
+        return result
+
     def _send(self, scope: Scope, text: str, images: list[str]) -> ToolResult:
+        result = self._send_request(scope.conversation_id, scope.user_id, text, images)
+        contact = self.data.setdefault("contacts", {}).setdefault(scope.user_id,
+            {"name": "", "last_in": None, "last_out": None})
+        contact["last_out"] = aware(self.clock()).astimezone(timezone.utc).isoformat()
+        inbox.trim_contacts(self.data["contacts"], self.owner_id)
+        return result
+
+    def _send_request(self, chat_id: str, target: str, text: str, images: list[str], extra: Json | None = None) -> ToolResult:
         files = []
         for index, identity in enumerate(images):
             try:
@@ -273,9 +417,9 @@ class TelegramAdapter:
                     raise ValueError
             except Exception:
                 raise self.client.error(400, "Image bytes are unavailable or unsupported",
-                                        writes=True, target=scope.user_id) from None
+                                        writes=True, target=target) from None
             files.append(("photo" if len(images) == 1 else f"photo{index}", data, mime))
-        params: Json = {"chat_id": scope.conversation_id}
+        params: Json = {"chat_id": chat_id, **(extra or {})}
         if not images:
             method = "sendMessage"
             params["text"] = text
@@ -287,17 +431,13 @@ class TelegramAdapter:
             params["media"] = json.dumps([{"type": "photo", "media": f"attach://photo{index}",
                                           **({"caption": text} if index == 0 else {})}
                                          for index in range(len(images))], ensure_ascii=False)
-        result = self.client.request(method, params, writes=True, target=scope.user_id, files=files or None)
+        result = self.client.request(method, params, writes=True, target=target, files=files or None)
         items = result if len(images) > 1 else [result]
         if (not isinstance(items, list) or len(items) != max(1, len(images))
                 or any(not isinstance(item, dict) or type(item.get("message_id")) is not int
                        or item["message_id"] <= 0 for item in items)):
             raise self.client.error(200, "unparsable Telegram send result", writes=True,
-                                    target=scope.user_id, unparsable=True)
-        contact = self.data.setdefault("contacts", {}).setdefault(scope.user_id,
-            {"name": "", "last_in": None, "last_out": None})
-        contact["last_out"] = aware(self.clock()).astimezone(timezone.utc).isoformat()
-        inbox.trim_contacts(self.data["contacts"], self.owner_id)
+                                    target=target, unparsable=True)
         identities = [item["message_id"] for item in items]
         return ToolResult({"message_id": identities if len(images) > 1 else identities[0]}, cost_usd=0)
 
@@ -343,6 +483,18 @@ class TelegramAdapter:
         now = aware(self.clock())
         status, writes = err.status, err.writes
         values = {"status": status, "says": self.client.clean(err.says), "outcome": "not_sent"}
+        if err.migrate_to_chat_id is not None and err.target in self.groups.configured:
+            store = self._group_store()
+            try:
+                data = deepcopy(store.data(now))
+                store.migrate(data, err.target, err.migrate_to_chat_id, clear=False)
+                store.save(data)
+            except Exception:
+                log.info("action=telegram_group_migration_save_failed")
+            return BackoffSignal("none", **values)
+        if (status == 400 and writes and err.target in self.groups.configured
+                and any(text in err.says.lower() for text in ("not enough rights", "chat_write_forbidden"))):
+            return BackoffSignal("target_stop", target=err.target, until=now + timedelta(hours=24), **values)
         if status == 429:
             seconds = err.retry_after if err.retry_after is not None else 60
             until = now + timedelta(seconds=seconds)

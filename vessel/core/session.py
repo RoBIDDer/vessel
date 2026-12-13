@@ -677,7 +677,7 @@ class SessionRunner:
             for opened in result.opened:
                 key = (opened.kind, adapter.name, opened.conversation_id)
                 previous = self.opened.get(key)
-                note = opened.note or (previous.note if previous else None)
+                note = opened.note if opened.kind == "group" else opened.note or (previous.note if previous else None)
                 self.opened[key] = replace(opened, note=note)
         if not result.error:
             scope.targets.update((adapter.name, identity) for identity in result.target_ids)

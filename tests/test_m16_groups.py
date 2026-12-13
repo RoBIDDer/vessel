@@ -597,12 +597,12 @@ def test_listing_without_open_never_reads_or_archives_group_body(runtime: Runtim
     assert records(run) == []
 
 
-def test_repeated_group_open_keeps_order_and_last_nonempty_note(runtime: RuntimeFactory) -> None:
+def test_repeated_group_open_keeps_order_and_latest_note(runtime: RuntimeFactory) -> None:
     other = "-1001234567891"
     adapter = GroupAdapter(messages={GROUP: (group_event(),), other: (group_event(conversation=other),)})
     run = runtime(adapters={"telegram": adapter}, script=[open_group(GROUP, "first"), open_group(other, "second"),
         open_group(GROUP, "updated"), open_group(GROUP, ""), ChatResult(), ChatResult(), ChatResult()])
     run.engine.run(NOW)
     assert [scope.conversation_id for scope in adapter.completed] == [GROUP, other]
-    assert "from the main session: updated" in starts(run)[1]
+    assert "## Your note" not in starts(run)[1]
     assert "from the main session: second" in starts(run)[2]

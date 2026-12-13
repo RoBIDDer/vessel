@@ -24,6 +24,7 @@ class TelegramError(Exception):
         self.target = target
         self.unparsable = unparsable
         self.download = download
+        self.migrate_to_chat_id: str | None = None
         self.cost_usd = 0.0
         super().__init__(f"Telegram HTTP {status if status is not None else 'unavailable'}")
 
@@ -70,7 +71,9 @@ class TelegramClient:
     def request(self, method: str, params: Json | None = None, *, writes: bool = False,
                 target: str | None = None, files: list[tuple[str, bytes, str]] | None = None) -> object:
         if files:
-            body, content_type = multipart({key: str(value) for key, value in (params or {}).items()}, files)
+            body, content_type = multipart({key: json.dumps(value, ensure_ascii=False, allow_nan=False)
+                                           if isinstance(value, dict) else str(value)
+                                           for key, value in (params or {}).items()}, files)
         else:
             body = json.dumps(params or {}, ensure_ascii=False, allow_nan=False).encode("utf-8")
             content_type = "application/json"
@@ -94,6 +97,9 @@ class TelegramClient:
             seconds = parameters.get("retry_after") if isinstance(parameters, dict) else None
             if type(seconds) in (int, float) and math.isfinite(seconds) and seconds >= 0:
                 error.retry_after = float(seconds)
+            migration = parameters.get("migrate_to_chat_id") if isinstance(parameters, dict) else None
+            if type(migration) is int and migration < 0:
+                error.migrate_to_chat_id = str(migration)
             raise error
         if result.get("ok") is not True or "result" not in result:
             raise self.error(response.status, "unparsable response from Telegram", writes=writes,

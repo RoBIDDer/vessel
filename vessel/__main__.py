@@ -22,6 +22,7 @@ from typing import Callable
 
 from vessel.adapters import build_adapter
 from vessel.adapters.telegram.client import TelegramError
+from vessel.adapters.telegram.groups import check as check_telegram_groups
 from vessel.adapters.x.auth import XAuth
 from vessel.adapters.x.chat import records
 from vessel.adapters.x.chat_crypto import ChatCryptoError, unlock_keys
@@ -257,6 +258,8 @@ def check_instance(config: InstanceConfig, data_dir: Path, *, skip_model: bool, 
     if not skip_platform:
         for name, settings in config.adapters.items():
             if settings["kind"] == "telegram" and settings.get("enabled", True):
+                adapter = None
+                result = None
                 try:
                     adapter = build_adapter(name, settings, data_dir)
                     result = adapter.client.request("getMe")
@@ -278,6 +281,12 @@ def check_instance(config: InstanceConfig, data_dir: Path, *, skip_model: bool, 
                 except Exception:
                     print("Telegram: check failed; HTTP unavailable; Telegram check failed")
                     passed = False
+                if adapter is not None:
+                    groups_ok, lines = check_telegram_groups(adapter.client, settings.get("groups", []),
+                                                           data_dir / "telegram_groups.json", result)
+                    for line in lines:
+                        print(line)
+                    passed = passed and groups_ok
                 continue
             if settings["kind"] != "x" or not settings.get("enabled", True):
                 continue
