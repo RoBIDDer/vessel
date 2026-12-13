@@ -10,6 +10,7 @@ import logging
 import os
 from pathlib import Path
 import re
+from typing import Callable, Collection
 from uuid import uuid4
 
 from vessel.adapters.telegram.client import TelegramClient, TelegramError
@@ -130,83 +131,166 @@ def convert(message: Json, bot_id: str, username: str) -> Json | None:
 
 
 def empty() -> Json:
-    return {"groups": {}, "aliases": {}, "seen": {}, "recent": []}
+    return {"groups": {}, "aliases": {}, "seen": {}}
 
 
-def load(path: Path, now: datetime, *, dry_run: bool, readonly: bool = False) -> Json:
+def valid_id(value: object) -> bool:
+    return isinstance(value, str) and re.fullmatch(r"-[1-9][0-9]*", value) is not None
+
+
+def validate_recent(recent: object) -> None:
+    if (not isinstance(recent, list) or len(recent) > 100
+            or any(not isinstance(identity, str) or not re.fullmatch(r"-[1-9][0-9]*:[1-9][0-9]*", identity)
+                   for identity in recent)):
+        raise ValueError("Invalid Telegram recent messages")
+
+
+def validate_group(group: object) -> Json:
+    if (not isinstance(group, dict) or not isinstance(group["name"], str) or not valid_id(group["chat_id"])
+            or type(group["dropped"]) is not int or group["dropped"] < 0 or not isinstance(group["messages"], list)):
+        raise ValueError("Invalid Telegram group")
+    validate_recent(group.setdefault("recent", []))
+    ids: set[str] = set()
+    for item in group["messages"]:
+        if (not isinstance(item, dict) or type(item["message_id"]) is not int or item["message_id"] <= 0
+                or not valid_id(item["chat_id"])
+                or not isinstance(item["author_id"], str) or not re.fullmatch(r"[1-9][0-9]*", item["author_id"])
+                or any(not isinstance(item[name], str) for name in ("name", "text"))
+                or any(type(item[name]) is not bool for name in ("mention", "seen", "own"))
+                or type(item.get("anonymous", False)) is not bool
+                or (item["file_id"] is not None and not isinstance(item["file_id"], str))
+                or (item["thread_id"] is not None and (type(item["thread_id"]) is not int or item["thread_id"] <= 0))
+                or (item.get("ref_id") is not None and not isinstance(item["ref_id"], str))
+                or event_id(item) in ids):
+            raise ValueError("Invalid Telegram group message")
+        key(item)
+        ids.add(event_id(item))
+    return group
+
+
+def validate_index(data: object) -> Json:
+    if not isinstance(data, dict) or any(not isinstance(data.get(name), dict) for name in ("aliases", "seen")):
+        raise ValueError("Invalid Telegram group index")
+    for actual, canonical in data["aliases"].items():
+        if not valid_id(actual) or not valid_id(canonical):
+            raise ValueError("Invalid Telegram group alias")
+    for identity, seen in data["seen"].items():
+        if not valid_id(identity) or not isinstance(seen, dict) or not isinstance(seen["name"], str):
+            raise ValueError("Invalid Telegram seen group")
+        aware(datetime.fromisoformat(seen["at"]))
+    if "groups" in data:
+        if not isinstance(data["groups"], dict) or any(not valid_id(identity) for identity in data["groups"]):
+            raise ValueError("Invalid legacy Telegram groups")
+        for group in data["groups"].values():
+            validate_group(group)
+        validate_recent(data.get("recent", []))
+    return data
+
+
+def read_file(path: Path, now: datetime, validator: Callable[[object], Json], *,
+              dry_run: bool, readonly: bool) -> Json | None:
     if not path.exists():
-        return empty()
+        return None
     try:
-        data = json.loads(path.read_text(encoding="utf-8"))
-        if not isinstance(data, dict) or any(not isinstance(data.get(name), dict) for name in ("groups", "aliases", "seen")):
-            raise ValueError
-        recent = data.setdefault("recent", [])
-        if (not isinstance(recent, list) or len(recent) > 100
-                or any(not isinstance(identity, str) or not re.fullmatch(r"-[1-9][0-9]*:[1-9][0-9]*", identity) for identity in recent)):
-            raise ValueError
-        for actual, canonical in data["aliases"].items():
-            if not re.fullmatch(r"-[1-9][0-9]*", actual) or not isinstance(canonical, str) or not re.fullmatch(r"-[1-9][0-9]*", canonical):
-                raise ValueError
-        for identity, seen in data["seen"].items():
-            if (not re.fullmatch(r"-[1-9][0-9]*", identity) or not isinstance(seen, dict)
-                    or not isinstance(seen["name"], str)):
-                raise ValueError
-            aware(datetime.fromisoformat(seen["at"]))
-        for identity, group in data["groups"].items():
-            if (not re.fullmatch(r"-[1-9][0-9]*", identity) or not isinstance(group, dict)
-                    or not isinstance(group["name"], str) or not re.fullmatch(r"-[1-9][0-9]*", group["chat_id"])
-                    or type(group["dropped"]) is not int or group["dropped"] < 0 or not isinstance(group["messages"], list)):
-                raise ValueError
-            ids: set[str] = set()
-            for item in group["messages"]:
-                if (not isinstance(item, dict) or type(item["message_id"]) is not int or item["message_id"] <= 0
-                        or not isinstance(item["chat_id"], str) or not re.fullmatch(r"-[1-9][0-9]*", item["chat_id"])
-                        or not isinstance(item["author_id"], str) or not re.fullmatch(r"[1-9][0-9]*", item["author_id"])
-                        or any(not isinstance(item[name], str) for name in ("name", "text"))
-                        or any(type(item[name]) is not bool for name in ("mention", "seen", "own"))
-                        or type(item.get("anonymous", False)) is not bool
-                        or (item["file_id"] is not None and not isinstance(item["file_id"], str))
-                        or (item["thread_id"] is not None and (type(item["thread_id"]) is not int or item["thread_id"] <= 0))
-                        or (item.get("ref_id") is not None and not isinstance(item["ref_id"], str))
-                        or event_id(item) in ids):
-                    raise ValueError
-                key(item)
-                ids.add(event_id(item))
-        return data
+        return validator(json.loads(path.read_text(encoding="utf-8")))
     except (ValueError, TypeError, KeyError, AttributeError, UnicodeError, OverflowError):
         if not dry_run and not readonly:
             stamp = now.astimezone(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ") + "-" + uuid4().hex[:8]
-            destination = path.with_name(f"telegram_groups.bad-{stamp}.json")
+            destination = path.with_name(f"{path.stem}.bad-{stamp}.json")
             os.replace(path, destination)
             private_mode(destination)
         if not readonly:
             log.info("action=telegram_groups_invalid")
-        return empty()
+        return None
     except OSError:
         if readonly:
-            return empty()
+            return None
         raise
 
 
-def trim(data: Json, now: datetime) -> None:
-    for group in data["groups"].values():
+def write_group(path: Path, value: Json) -> None:
+    path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    try:
+        path.parent.chmod(0o700)
+    except OSError:
+        if os.name != "nt":
+            raise
+    write_json(path, value)
+
+
+def load(path: Path, now: datetime, *, dry_run: bool, readonly: bool = False) -> Json:
+    index = read_file(path, now, validate_index, dry_run=dry_run, readonly=readonly) or {}
+    data = {"groups": {}, "aliases": index.get("aliases", {}), "seen": index.get("seen", {})}
+    directory = path.parent / "telegram_groups"
+    existing: set[str] = set()
+    if directory.is_dir():
+        for file in sorted(directory.iterdir()):
+            if file.suffix != ".json" or not valid_id(file.stem) or not file.is_file():
+                continue
+            existing.add(file.stem)
+            group = read_file(file, now, validate_group, dry_run=dry_run, readonly=readonly)
+            if group is not None:
+                data["groups"][file.stem] = group
+    if "groups" in index:
+        # Existing files always win, including a corrupt file that was just isolated.
+        recents: dict[str, list[str]] = {}
+        for number in index.get("recent", []):
+            actual = number.split(":", 1)[0]
+            identity = actual if actual in index["groups"] else data["aliases"].get(actual, actual)
+            recents.setdefault(identity, []).append(number)
+        for identity, group in index["groups"].items():
+            if identity in existing:
+                continue
+            group["recent"] = recents.get(identity, [])
+            data["groups"][identity] = group
+            if not dry_run and not readonly:
+                write_group(directory / f"{identity}.json", group)
+        if not dry_run and not readonly:
+            write_json(path, {"aliases": data["aliases"], "seen": data["seen"]})
+    return data
+
+
+def trim(data: Json, now: datetime, *, blocked: Collection[str] = (), windows: Collection[str] = ()) -> None:
+    for identity, group in list(data["groups"].items()):
+        if identity in blocked or group["chat_id"] in blocked:
+            del data["groups"][identity]
+            continue
         messages = sorted(group["messages"], key=key)
         recent = [item for item in messages if key(item)[0] >= now - MAX_AGE][-MAX_MESSAGES:]
-        retained = {event_id(item) for item in recent}
-        group["dropped"] += sum(item["mention"] and not item["seen"] for item in messages if event_id(item) not in retained)
-        group["messages"] = recent
+        if recent != group["messages"]:
+            retained = {event_id(item) for item in recent}
+            group = {**group, "messages": recent, "dropped": group["dropped"] + sum(
+                item["mention"] and not item["seen"] for item in messages if event_id(item) not in retained)}
+            data["groups"][identity] = group
+        if not recent and not group["dropped"] and group["chat_id"] == identity and identity not in windows:
+            del data["groups"][identity]
     seen = data["seen"]
+    for identity in list(seen):
+        if identity in blocked or data["aliases"].get(identity, identity) in blocked:
+            del seen[identity]
     for identity in sorted(reversed(seen), key=lambda identity: aware(datetime.fromisoformat(seen[identity]["at"])), reverse=True)[MAX_SEEN:]:
         del seen[identity]
 
 
-def check(client: TelegramClient, configured: list[str], path: Path, me: object) -> tuple[bool, list[str]]:
+def check(client: TelegramClient, configured: list[str] | str, path: Path, me: object,
+          blocked: list[str] | None = None) -> tuple[bool, list[str]]:
     """Read-only diagnostics; never collect or quarantine local messages."""
     data = load(path, datetime.now(timezone.utc), dry_run=True, readonly=True)
-    lines: list[str] = []
+    store = GroupStore(path, configured, blocked)
+    store._data = data
+    all_groups = configured == "all"
+    lines: list[str] = ["Telegram groups: all"] if all_groups else []
     passed, non_admin = True, False
     bot_id = me.get("id") if isinstance(me, dict) else None
-    for identity in configured:
+    identities = [identity for identity in data["groups"] if store.allows(identity)] if all_groups else [
+        identity for identity in configured if store.allows(identity)]
+    if all_groups:
+        identities.sort(key=lambda identity: max((key(item)[0] for item in data["groups"][identity]["messages"]),
+                                                default=datetime.min.replace(tzinfo=timezone.utc)), reverse=True)
+        identities = identities[:20]
+        if not isinstance(me, dict) or me.get("can_join_groups") is not True:
+            lines.append("Telegram: the bot cannot be added to groups. Send /setjoingroups to @BotFather and choose Enable.")
+    for identity in identities:
         actual = data["groups"].get(identity, {}).get("chat_id", identity)
         try:
             if type(bot_id) is not int or bot_id <= 0:
@@ -233,14 +317,15 @@ def check(client: TelegramClient, configured: list[str], path: Path, me: object)
         except Exception:
             lines.append(f"Telegram group {identity}: check failed; HTTP unavailable; Telegram check failed")
             passed = False
-    if (non_admin and isinstance(me, dict) and me.get("can_read_all_group_messages") is not True):
+    if ((non_admin or (all_groups and not identities)) and isinstance(me, dict)
+            and me.get("can_read_all_group_messages") is not True):
         lines.append("Telegram: privacy mode is on, so most group messages cannot be collected. "
                      "Send /setprivacy to @BotFather, choose Disable, then remove the bot from the group and add it again.")
     for identity, seen in data["seen"].items():
-        if identity not in configured and data["aliases"].get(identity, identity) not in configured:
+        if not all_groups and not store.blocked(identity, data) and store.canonical(identity, data) is None:
             lines.append(f'Telegram: also seen in group {identity} "{client.clean(title(seen["name"]))}" '
                          "(not in adapters.telegram.groups)")
-    return passed, lines
+    return passed or all_groups, lines
 
 
 @dataclass
@@ -251,51 +336,114 @@ class Window:
 
 
 class GroupStore:
-    def __init__(self, path: Path, configured: list[str]) -> None:
+    def __init__(self, path: Path, configured: list[str] | str, blocked: list[str] | None = None) -> None:
         self.path = path
-        self.configured = tuple(configured)
+        self.all_groups = configured == "all"
+        self.configured = tuple(configured) if isinstance(configured, list) else ()
+        self.blocked_groups = frozenset(blocked or [])
+        self.enabled = self.all_groups or bool(self.configured)
         self.dry_run = False
         self._data: Json | None = None
+        self._saved_groups: dict[str, Json] = {}
+        self._saved_index: Json | None = {"aliases": {}, "seen": {}}
         self.windows: dict[str, Window] = {}
+
+    def group_path(self, identity: str) -> Path:
+        return self.path.parent / "telegram_groups" / f"{identity}.json"
 
     def data(self, now: datetime) -> Json:
         if self._data is None:
             self._data = load(self.path, now, dry_run=self.dry_run)
+            self._saved_groups = dict(self._data["groups"])
+            self._saved_index = (deepcopy({name: self._data[name] for name in ("aliases", "seen")})
+                                 if self.path.exists() or not self._saved_groups else None)
         return self._data
 
+    def fork(self, now: datetime) -> Json:
+        """Share immutable group bodies until an operation actually changes one."""
+        return {name: dict(value) for name, value in self.data(now).items()}
+
+    def edit(self, data: Json, identity: str, actual: str | None = None) -> Json:
+        group = data["groups"].get(identity)
+        if group is None:
+            group = {"name": "", "chat_id": actual or identity, "messages": [], "dropped": 0, "recent": []}
+            data["groups"][identity] = group
+        elif self._data is not None and group is self._data["groups"].get(identity):
+            group = deepcopy(group)
+            data["groups"][identity] = group
+        return group
+
     def save(self, value: Json) -> None:
-        if not self.dry_run:
-            write_json(self.path, value)
+        changed = {identity: group for identity, group in value["groups"].items()
+                   if identity not in self._saved_groups or group != self._saved_groups[identity]}
+        removed = self._saved_groups.keys() - value["groups"].keys()
+        index = {name: value[name] for name in ("aliases", "seen")}
+        try:
+            if not self.dry_run:
+                for identity, group in changed.items():
+                    write_group(self.group_path(identity), group)
+                for identity in sorted(removed):
+                    self.group_path(identity).unlink(missing_ok=True)
+                if changed or removed or index != self._saved_index:
+                    write_json(self.path, index)
+        except OSError:
+            # Some group files may already be durable. Reload before replay so their
+            # recent IDs and dropped counts, rather than the failed transaction, win.
+            self._data = None
+            raise
         self._data = value
+        self._saved_groups = dict(value["groups"])
+        self._saved_index = deepcopy(index)
+
+    def blocked(self, actual: str, data: Json) -> bool:
+        identity = actual if actual in self.configured else data["aliases"].get(actual, actual)
+        return actual in self.blocked_groups or identity in self.blocked_groups
+
+    def allows(self, identity: str) -> bool:
+        data = self.data(datetime.now(timezone.utc))
+        group = data["groups"].get(identity)
+        return (self.enabled and not self.blocked(identity, data)
+                and (group is None or group["chat_id"] not in self.blocked_groups)
+                and (identity in data["groups"] if self.all_groups else identity in self.configured))
 
     def canonical(self, actual: str, data: Json) -> str | None:
-        if actual in self.configured:
-            return actual
-        identity = data["aliases"].get(actual, actual)
-        return identity if identity in self.configured else None
+        identity = actual if actual in self.configured else data["aliases"].get(actual, actual)
+        if actual in self.blocked_groups or identity in self.blocked_groups:
+            return None
+        return identity if self.all_groups or identity in self.configured else None
 
-    def migrate(self, data: Json, identity: str, actual: str, *, clear: bool = True) -> None:
-        if actual in self.configured and actual != identity:
-            return
-        group = data["groups"].setdefault(identity, {"name": "", "chat_id": identity, "messages": [], "dropped": 0})
-        if actual == group["chat_id"]:
-            return  # Both migration service updates (and replayed pages) are idempotent.
+    def migrate(self, data: Json, identity: str, actual: str, *, clear: bool = True) -> bool:
+        if (self.blocked(identity, data) or self.blocked(actual, data)
+                or (actual != identity and (actual in data["groups"] if self.all_groups else actual in self.configured))):
+            return False
+        previous = data["groups"].get(identity)
+        changed = previous is None or actual != previous["chat_id"]
+        group = self.edit(data, identity) if changed else previous
+        # Always repair the alias, including replay after only the group file landed.
         data["aliases"][actual] = identity
-        group["chat_id"] = actual
         data["seen"].pop(actual, None)
-        if clear:
+        if changed:
+            group["chat_id"] = actual
+        if changed and clear:
             group["dropped"] += sum(item["mention"] and not item["seen"] for item in group["messages"])
             group["messages"] = []
+        return True
 
     def receive(self, data: Json, message: Json, now: datetime, bot_id: str, username: str) -> None:
         chat = message["chat"]
         actual = group_id(chat["id"])
+        if self.blocked(actual, data):
+            return
         identity = self.canonical(actual, data)
         if "migrate_from_chat_id" in message:
-            original = self.canonical(group_id(message["migrate_from_chat_id"]), data)
+            previous = group_id(message["migrate_from_chat_id"])
+            if self.blocked(previous, data):
+                return
+            original = self.canonical(previous, data)
             if original is not None:
-                self.migrate(data, original, actual)
-                data["groups"][original]["name"] = title(chat.get("title"))
+                if self.migrate(data, original, actual):
+                    if data["groups"][original]["name"] != title(chat.get("title")):
+                        self.edit(data, original)["name"] = title(chat.get("title"))
                 return
         if identity is not None and "migrate_to_chat_id" in message:
             self.migrate(data, identity, group_id(message["migrate_to_chat_id"]))
@@ -307,21 +455,33 @@ class GroupStore:
                 data["seen"].pop(actual, None)
                 data["seen"][actual] = {"name": name, "at": now.isoformat()}
             return
-        group = data["groups"].setdefault(identity, {"name": "", "chat_id": actual, "messages": [], "dropped": 0})
-        group["name"] = title(chat.get("title"))
         item = convert(message, bot_id, username)
+        group = data["groups"].get(identity)
+        name = title(chat.get("title"))
+        if group is None or group["name"] != name:
+            group = self.edit(data, identity, actual)
+            group["name"] = name
         if item is not None:
-            identity = event_id(item)
-            if identity not in data["recent"] and not any(event_id(old) == identity for old in group["messages"]):
-                group["messages"].append(item)
+            number = event_id(item)
             # One getUpdates page has at most 100 entries. Retain body-free IDs even
             # when trimming removes its messages before the inbox offset is saved.
-            data["recent"] = [old for old in data["recent"] if old != identity][-99:] + [identity]
+            recent = [old for old in group["recent"] if old != number][-99:] + [number]
+            append = number not in group["recent"] and not any(event_id(old) == number for old in group["messages"])
+            if append or recent != group["recent"]:
+                group = self.edit(data, identity)
+                group["recent"] = recent
+            if append:
+                group["messages"].append(item)
+
+    def trim(self, data: Json, now: datetime) -> None:
+        trim(data, now, blocked=self.blocked_groups, windows=self.windows)
 
     def listing(self, now: datetime, owner: str | None) -> list[Json]:
         data = self.data(now)
         result = []
-        for identity in self.configured:
+        for identity in (data["groups"] if self.all_groups else self.configured):
+            if not self.allows(identity):
+                continue
             group = data["groups"].get(identity)
             if not group:
                 continue
@@ -346,6 +506,8 @@ class GroupStore:
         return ordered(list(selected.values()))
 
     def open(self, identity: str, count: int, before: int, after: int, now: datetime) -> tuple[int, int]:
+        if not self.allows(identity):
+            return 0, 0
         messages = self.data(now)["groups"].get(identity, {}).get("messages", [])
         pending = sorted((item for item in messages if item["mention"] and not item["seen"]), key=key)
         if not pending:
@@ -384,24 +546,32 @@ class GroupStore:
         return tuple(result)
 
     def initial(self, identity: str, now: datetime) -> tuple[InboundEvent, ...]:
+        if not self.allows(identity):
+            return ()
         window = self.windows.get(identity)
         return self.show(identity, window.initial, now) if window is not None else ()
 
     def mention(self, identity: str, label: str) -> Json | None:
+        if not self.allows(identity):
+            return None
         window = self.windows.get(identity)
         return window.mentions.get(label) if window else None
 
     def read(self, identity: str, anchor: Json, before: int, after: int, now: datetime) -> tuple[InboundEvent, ...]:
+        if not self.allows(identity):
+            return ()
         messages = self.data(now)["groups"].get(identity, {}).get("messages", [])
         return self.show(identity, self.around(messages, [anchor], before, after), now)
 
     def done(self, identity: str, now: datetime) -> None:
         if self.dry_run or identity not in self.windows:
             return
-        data = deepcopy(self.data(now))
+        data = self.fork(now)
         group = data["groups"].get(identity)
-        if group is not None:
-            shown = self.windows[identity].shown
+        shown = self.windows[identity].shown
+        if self.allows(identity) and group is not None and (group["dropped"] or any(
+                item["mention"] and not item["seen"] and event_id(item) in shown for item in group["messages"])):
+            group = self.edit(data, identity)
             for item in group["messages"]:
                 if item["mention"] and event_id(item) in shown:
                     item["seen"] = True
@@ -410,13 +580,16 @@ class GroupStore:
         del self.windows[identity]
 
     def sent(self, identity: str, number: int, bot_id: str, text: str, images: list[str], anchor: Json, now: datetime) -> None:
-        data = deepcopy(self.data(now))
+        if not self.allows(identity):
+            return
+        data = self.fork(now)
         group = data["groups"][identity]
         item = {"message_id": number, "chat_id": group["chat_id"], "created_at": now.isoformat(),
                 "author_id": bot_id, "name": "", "text": text + ("\n[image]" if images else ""),
                 "file_id": None, "thread_id": anchor["thread_id"], "mention": False, "seen": True,
                 "own": True, "ref_id": event_id(anchor)}
         if not any(event_id(old) == event_id(item) for old in group["messages"]):
+            group = self.edit(data, identity)
             group["messages"].append(item)
-        trim(data, now)
+        self.trim(data, now)
         self.save(data)

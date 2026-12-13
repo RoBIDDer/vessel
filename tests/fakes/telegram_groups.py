@@ -72,6 +72,7 @@ class GroupTransport(FakeTransport):
         return super().request(method, url, headers, body, timeout)
 
 
-def group_adapter(path: Path, transport: GroupTransport, *, configured: list[str] | None = None) -> TelegramAdapter:
-    return TelegramAdapter(settings(groups=[GROUP] if configured is None else configured), path, TOKEN, transport,
+def group_adapter(path: Path, transport: GroupTransport, *, configured: list[str] | str | None = None,
+                  blocked: list[str] | None = None) -> TelegramAdapter:
+    return TelegramAdapter(settings(groups=[GROUP] if configured is None else configured, blocked_groups=blocked or []), path, TOKEN, transport,
                            clock=lambda: NOW, media_source=lambda identity: (PNG, "image/png"))

@@ -50,7 +50,8 @@ class TelegramAdapter:
         self.data: Json = {}
         # Delay loading (and corrupt-file recovery) until the core has set dry_run.
         self._inbox: Json | None = None
-        self.groups = groups.GroupStore(data_dir / "telegram_groups.json", settings.get("groups", []))
+        self.groups = groups.GroupStore(data_dir / "telegram_groups.json", settings.get("groups", []),
+                                       settings.get("blocked_groups", []))
         self._bot: tuple[str, str] | None = None
 
     def _group_store(self) -> groups.GroupStore:
@@ -94,13 +95,12 @@ class TelegramAdapter:
     def _fetch(self) -> None:
         if self.dry_run:
             return
-        bot_id, username = self._identity() if self.groups.configured else ("", "")
+        bot_id, username = self._identity() if self.groups.enabled else ("", "")
         group_store = self._group_store()
         now = aware(self.clock())
-        retained = deepcopy(group_store.data(now))
-        groups.trim(retained, now)
-        if retained != group_store.data(now):
-            group_store.save(retained)
+        retained = group_store.fork(now)
+        group_store.trim(retained, now)
+        group_store.save(retained)
         self._contacts()
         for _ in range(20):
             offset = self.mailbox["offset"]
@@ -116,7 +116,7 @@ class TelegramAdapter:
                     self._save(updated)
                 return
             updated = deepcopy(self.mailbox)
-            group_page = deepcopy(group_store.data(now))
+            group_page = group_store.fork(now)
             contacts = deepcopy(self.data.get("contacts", {}))
             next_offset: int | None = None
             for update in page:
@@ -156,9 +156,8 @@ class TelegramAdapter:
             updated["offset"] = next_offset
             inbox.trim(updated, self.owner_id)
             inbox.trim_contacts(contacts, self.owner_id)
-            groups.trim(group_page, now)
-            if group_page != group_store.data(now):
-                group_store.save(group_page)
+            group_store.trim(group_page, now)
+            group_store.save(group_page)
             self._save(updated)
             self.data["contacts"] = contacts
             # Only the next request acknowledges this page, after both messages and offset are durable.
@@ -180,7 +179,7 @@ class TelegramAdapter:
                         "note": {"type": "string", "maxLength": 500}}, ["conversation"]), price_usd=0),
             ToolSpec("telegram_dm_contacts", "List recent contacts. Telegram only lets you message people who have first messaged you.",
                      schema({}, []), price_usd=0)]
-        if self.groups.configured:
+        if self.groups.enabled:
             tools.append(ToolSpec("telegram_group_open", "Open new mentions in a listed group. Bodies stay out of the main session; "
                 "a group session runs after this session ends. Before/after are the number of messages around EACH mention, "
                 "in the same topic; more context spends more allowance. The optional note is shown inside that group session.",
@@ -191,7 +190,7 @@ class TelegramAdapter:
         return tools
 
     def group_tools(self) -> list[ToolSpec]:
-        if not self.groups.configured:
+        if not self.groups.enabled:
             return []
         return [ToolSpec("telegram_group_read", "Read more around a mention already shown in this group session. "
                 "Mention is the message number in brackets; before/after each allow 0-100 messages in the same topic. "
@@ -208,7 +207,7 @@ class TelegramAdapter:
         return self._group_store().listing(aware(self.clock()), self.owner_id)
 
     def group_messages(self, scope: Scope) -> tuple[InboundEvent, ...]:
-        if scope.kind != "group" or scope.platform != self.name or scope.conversation_id not in self.groups.configured:
+        if scope.kind != "group" or scope.platform != self.name:
             return ()
         return self._group_store().initial(scope.conversation_id, aware(self.clock()))
 
@@ -353,7 +352,7 @@ class TelegramAdapter:
             if scope.kind != "main":
                 return ToolResult("This tool is only available in the main session", error=True, cost_usd=0)
             identity = args["group"]
-            if identity not in store.configured:
+            if not store.allows(identity):
                 return ToolResult("Unknown Telegram group; choose a listed group", error=True, cost_usd=0)
             try:
                 self._fetch()
@@ -366,7 +365,7 @@ class TelegramAdapter:
                 "message": "This group will be processed after this session ends"}, cost_usd=0,
                 opened=(OpenedConversation(identity, "", args.get("note") or None, kind="group"),))
         identity = scope.conversation_id
-        if (scope.kind != "group" or scope.platform != self.name or identity not in store.configured
+        if (scope.kind != "group" or scope.platform != self.name or not store.allows(identity)
                 or args.get("conversation_id", identity) != identity):
             return ToolResult("Telegram group recipient does not match the session", error=True, cost_usd=0)
         if call.name not in {"telegram_group_read", "telegram_group_reply"}:
@@ -483,16 +482,17 @@ class TelegramAdapter:
         now = aware(self.clock())
         status, writes = err.status, err.writes
         values = {"status": status, "says": self.client.clean(err.says), "outcome": "not_sent"}
-        if err.migrate_to_chat_id is not None and err.target in self.groups.configured:
+        group_target = self.groups.enabled and isinstance(err.target, str) and err.target.startswith("-")
+        if err.migrate_to_chat_id is not None and group_target:
             store = self._group_store()
             try:
-                data = deepcopy(store.data(now))
+                data = store.fork(now)
                 store.migrate(data, err.target, err.migrate_to_chat_id, clear=False)
                 store.save(data)
             except Exception:
                 log.info("action=telegram_group_migration_save_failed")
             return BackoffSignal("none", **values)
-        if (status == 400 and writes and err.target in self.groups.configured
+        if (status == 400 and writes and group_target
                 and any(text in err.says.lower() for text in ("not enough rights", "chat_write_forbidden"))):
             return BackoffSignal("target_stop", target=err.target, until=now + timedelta(hours=24), **values)
         if status == 429:

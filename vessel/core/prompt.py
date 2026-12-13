@@ -253,10 +253,9 @@ def user_prompt(scope: Scope, now: datetime, zone: ZoneInfo, budget: Json, summa
         sections.append(listing)
         if group_adapters:
             lines = []
-            for item in groups or []:
+            pending_groups = [item for item in groups or [] if item["mentions"]]
+            for item in pending_groups[:30]:
                 count = item["mentions"]
-                if not count:
-                    continue
                 stamp = aware(datetime.fromisoformat(item["newest_at"])).astimezone(zone).isoformat() if item.get("newest_at") else "unknown"
                 line = (f'{item["platform"]} group "{group_name(item.get("title", ""))}" · conversation {quote_body(item["conversation"])}'
                         f" · {count} new mention{'s' if count != 1 else ''}, latest {stamp}")
@@ -266,6 +265,10 @@ def user_prompt(scope: Scope, now: datetime, zone: ZoneInfo, budget: Json, summa
                     count = item["dropped"]
                     line += f" · {count} older mention{'s were' if count != 1 else ' was'} lost"
                 lines.append(line)
+            remaining = len(pending_groups) - 30
+            if remaining > 0:
+                lines.append(f"({remaining} more group{'s' if remaining != 1 else ''} with new mentions "
+                             f"{'are' if remaining != 1 else 'is'} not shown)")
             tools = " or ".join(f"{adapter.name}_group_open" for adapter in group_adapters)
             sections.append("## Group chats\n" + ("\n".join(lines) or "none") +
                             f"\nThe list contains no message bodies. Use {tools} to open a group.")

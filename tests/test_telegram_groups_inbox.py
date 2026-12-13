@@ -24,13 +24,13 @@ from vessel.http import TransportError
 from vessel.types import Json, Scope, ToolCall
 
 
-@pytest.mark.parametrize("value", [[], [GROUP], [GROUP, OTHER_GROUP], [f"-{i}" for i in range(1, 21)]])
-def test_group_config_accepts_only_bounded_unique_negative_id_strings(value: list[str]) -> None:
+@pytest.mark.parametrize("value", [[], [GROUP], [GROUP, OTHER_GROUP], [f"-{i}" for i in range(1, 42)]])
+def test_group_config_accepts_unique_negative_id_strings_without_count_limit(value: list[str]) -> None:
     assert settings(groups=value)["groups"] == value
 
 
 @pytest.mark.parametrize("value", [None, GROUP, 1, [1], [True], ["0"], ["-0"], ["-01"], ["1"],
-    ["-1\n"], [" -1"], ["-１"], ["--1"], [GROUP, GROUP], [[]], [f"-{i}" for i in range(1, 22)]])
+    ["-1\n"], [" -1"], ["-１"], ["--1"], [GROUP, GROUP], [[]]])
 def test_invalid_group_config(value: object) -> None:
     with pytest.raises(ConfigError):
         settings(groups=value)
@@ -58,7 +58,7 @@ def test_without_groups_requests_tools_and_prompts_remain_identical(
         assert user_prompt(*args, config=config) == m16_legacy.user_prompt(*args, config=config)
 
 
-@pytest.mark.parametrize("failure", [None, "groups", "inbox"])
+@pytest.mark.parametrize("failure", [None, "group", "groups", "inbox"])
 def test_mixed_page_saves_groups_before_offset_and_never_confirms_a_failed_write(
         tmp_path: Path, monkeypatch: pytest.MonkeyPatch, failure: str | None) -> None:
     transport = GroupTransport([[update(1), update(2, item=group_message(2)), update(3, item=group_message(2))]])
@@ -67,7 +67,7 @@ def test_mixed_page_saves_groups_before_offset_and_never_confirms_a_failed_write
     original = inbox.write_json
 
     def save(path: Path, value: Json) -> None:
-        name = "groups" if path.name == "telegram_groups.json" else "inbox"
+        name = "groups" if path.name == "telegram_groups.json" else "inbox" if path.name == "telegram_inbox.json" else "group"
         writes.append(name)
         if name == failure:
             raise OSError("disk full")
@@ -76,8 +76,8 @@ def test_mixed_page_saves_groups_before_offset_and_never_confirms_a_failed_write
     def before(name: str, encoded: bytes | None) -> None:
         if name == "getUpdates" and encoded and json.loads(encoded)["offset"]:
             assert json.loads(platform.path.read_text(encoding="utf-8"))["offset"] == 4
-            group_data = json.loads(platform.groups.path.read_text(encoding="utf-8"))
-            assert len(group_data["groups"][GROUP]["messages"]) == 1
+            group_data = json.loads(platform.groups.group_path(GROUP).read_text(encoding="utf-8"))
+            assert len(group_data["messages"]) == 1
 
     transport.before_request = before
     with monkeypatch.context() as patch:
@@ -87,10 +87,10 @@ def test_mixed_page_saves_groups_before_offset_and_never_confirms_a_failed_write
             with pytest.raises(OSError):
                 platform.collect(NOW)
             assert len(transport.calls) == 2 and platform.mailbox["offset"] == 0
-            assert writes == (["groups"] if failure == "groups" else ["groups", "inbox"])
+            assert writes == ["group", "groups", "inbox"][:["group", "groups", "inbox"].index(failure) + 1]
         else:
             platform.collect(NOW)
-            assert writes == ["groups", "inbox", "inbox"]
+            assert writes == ["group", "groups", "inbox", "inbox"]
             assert platform.private_listing()[0]["unread_count"] == 1
             assert set(platform.data["contacts"]) == {PERSON}
     restarted = group_adapter(tmp_path, GroupTransport([[update(1), update(2, item=group_message(2))]]))
@@ -234,7 +234,7 @@ def test_invalid_group_messages_and_system_messages_do_not_log_content_or_affect
         update(3, item=group_message(3, **{"from": {"id": 3000003, "is_bot": True}}))]]))
     platform.collect(NOW)
     assert not platform.private_listing() and not platform.group_listing()
-    assert not platform.groups.data(NOW)["groups"][GROUP]["messages"]
+    assert GROUP not in platform.groups.data(NOW)["groups"]
     assert "group-body-marker" not in caplog.text and TOKEN not in caplog.text
 
 
