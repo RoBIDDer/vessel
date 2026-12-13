@@ -95,13 +95,18 @@ def check_model(provider: Provider, config: InstanceConfig, data_dir: Path, now:
     ]
     thinking = config.provider.get("thinking")
     standalone = skip_replay
-    for step in range(2 if thinking is not None or not skip_replay else 1):
-        if step == 1 and standalone:
+    if thinking is not None:
+        levels = thinking["levels"]
+        checks = list(levels) if skip_replay else [levels[0], levels[-1], *levels[1:-1]]
+    else:
+        checks = [None] * (1 if skip_replay else 2)
+    for step, level in enumerate(checks):
+        if step > 0 and (standalone or step > 1):
+            standalone = True
             tools = []
             messages = [{"role": "system", "content": "Reply with the single word OK."},
                         {"role": "user", "content": "ping"}]
-        max_tokens = thinking["deep_max_tokens"] if thinking is not None and step == 1 else config.provider["max_tokens"]
-        level = thinking["deep" if step == 1 else "normal"] if thinking is not None else None
+        max_tokens = thinking["max_tokens"][level] if thinking is not None else config.provider["max_tokens"]
         estimate = provider.estimate_max_cost(messages, tools, max_tokens)
         try:
             if thinking is None:
@@ -111,7 +116,7 @@ def check_model(provider: Provider, config: InstanceConfig, data_dir: Path, now:
         except Exception as error:
             amount = estimate if not isinstance(error, ProviderError) or error.kind == "unknown" else 0
             record_check_cost(data_dir, now, amount)
-            print("Model check: failed" if step == 0 else "Replay: failed")
+            print("Replay: failed" if step == 1 and not standalone else "Model check: failed")
             return False
         amount = estimate if result.cost_usd is None else result.cost_usd
         record_check_cost(data_dir, now, amount)
@@ -122,10 +127,10 @@ def check_model(provider: Provider, config: InstanceConfig, data_dir: Path, now:
               f"input={usage.input_tokens} output={usage.output_tokens} cached={usage.cached_tokens} "
               f"reasoning={usage.reasoning_tokens} cache_write={usage.cache_write_tokens} "
               f"cost={format_money(amount)} cost_source={result.cost_source}")
-        if step == 1:
-            if not standalone:
+        if step > 0:
+            if step == 1 and not standalone:
                 print("Replay: passed")
-            return True
+            continue
         if skip_replay:
             print("Replay: skipped")
             if thinking is not None:
@@ -145,7 +150,7 @@ def check_model(provider: Provider, config: InstanceConfig, data_dir: Path, now:
                          "provider_state": result.provider_state})
         messages.extend({"role": "tool", "tool_call_id": call.id, "name": call.name,
                          "content": json.dumps({"echo": "ok"})} for call in result.tool_calls)
-    return False
+    return True
 
 
 def check_image_png() -> bytes:
@@ -164,11 +169,13 @@ def check_image(provider: Provider, config: InstanceConfig, data_dir: Path, now:
             {"type": "text", "text": "What is the main color of this image?"},
             {"type": "image", "mime": "image/png", "data": base64.b64encode(check_image_png()).decode("ascii")}]},
     ]
-    max_tokens = config.provider["max_tokens"]
+    thinking = config.provider.get("thinking")
+    level = thinking["levels"][0] if thinking is not None else None
+    max_tokens = thinking["max_tokens"][level] if thinking is not None else config.provider["max_tokens"]
     estimate = provider.estimate_max_cost(messages, [], max_tokens)
     try:
-        if "thinking" in config.provider:
-            result = provider.chat(messages, [], max_tokens, thinking=config.provider["thinking"]["normal"])
+        if thinking is not None:
+            result = provider.chat(messages, [], max_tokens, thinking=level)
         else:
             result = provider.chat(messages, [], max_tokens)
     except Exception as error:

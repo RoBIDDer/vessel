@@ -62,7 +62,7 @@ provider:
   prices: {in_per_mtok: 3, out_per_mtok: 15, cached_per_mtok: 0.3, cache_write_per_mtok: 3.75}
   max_tokens: 2048                   # 默认 1024
   timeout_seconds: 60                # 默认 60
-  # thinking: {normal: low, deep: high, deep_max_tokens: 8192}   # 可选，见下
+  # thinking: {levels: [low, medium, high], max_tokens: {high: 8192}}   # 可选，见下
 ```
 
 | `vendor` | 默认 `protocol` |
@@ -78,7 +78,7 @@ provider:
 - `base_url` 必须是 `https://`；`localhost`、`127.0.0.1`、`::1`、`host.docker.internal`（本地模型服务）可以用 `http://`。
 - `prices` 单位是美元 / 百万 token。`cached_per_mtok` 和 `cache_write_per_mtok` 不写时等于 `in_per_mtok`。厂商在回复里报了实际金额时，以厂商金额为准。
 - `max_tokens` 是每次调用的输出上限。每次调用前按这么多输出 token 的全额从预算里预留。有些思考模型的思考 token 不受这个上限约束，实际花费仍会照实记账。
-- `thinking` 让 Bot 自己决定[想多深](how-it-works.md#思考深度)。`normal`、`deep` 写模型支持的两个不同档位（例如 `low` 和 `high`），原样发给厂商。`deep_max_tokens` 是深想时的输出上限，默认等于 `max_tokens`，不能比它小。只有 `openai_responses` 和 `gemini` 协议支持，其他协议写了会拒绝启动。深想可能要几分钟，请调大 `timeout_seconds`（例如 180）。
+- `thinking` 让 Bot 自己决定[想多深](how-it-works.md#思考深度)。`levels` 从浅到深列出两个以上模型支持的档位，原样发给厂商，会话从第一个开始。只列真正有区别的档位：有的厂商会接受好几个名字，效果却一样。`max_tokens` 单独设某些档的输出上限，没写的用 `provider.max_tokens`，也不能比它小。Gemini 的上限包含思考，深的档要留足。只有 `openai_responses` 和 `gemini` 协议支持 `thinking`，其他协议写了会拒绝启动。深想可能要几分钟，请调大 `timeout_seconds`（例如 300）。
 - Bot 会看图（别人发来的图、自己画的图），请选择支持图片输入的模型。
 
 ## memory

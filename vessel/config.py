@@ -263,17 +263,19 @@ def provider_config(value: Any) -> Json:
     value["max_tokens"] = integer(value.get("max_tokens", 1024), "max_tokens")
     value["timeout_seconds"] = number(value.get("timeout_seconds", 60), "timeout_seconds", positive=True)
     if "thinking" in value:
-        thinking = dict(table(value["thinking"], {"normal", "deep", "deep_max_tokens"},
-                              {"normal", "deep"}, "provider.thinking"))
-        for key in ("normal", "deep"):
-            if not isinstance(thinking[key], str) or not re.fullmatch(r"[a-z]+", thinking[key]):
-                raise ConfigError("Thinking levels must contain only lowercase letters")
-        if thinking["normal"] == thinking["deep"]:
+        thinking = table(value["thinking"], {"levels", "max_tokens"}, {"levels"}, "provider.thinking")
+        levels = thinking["levels"]
+        if (not isinstance(levels, list) or len(levels) < 2
+                or any(not isinstance(level, str) or not re.fullmatch(r"[a-z]+", level) for level in levels)):
+            raise ConfigError("Thinking levels must be a list of at least two lowercase names")
+        if len(set(levels)) != len(levels):
             raise ConfigError("Thinking levels must differ")
-        thinking["deep_max_tokens"] = integer(thinking.get("deep_max_tokens", value["max_tokens"]),
-                                              "provider.thinking.deep_max_tokens")
-        if thinking["deep_max_tokens"] < value["max_tokens"]:
-            raise ConfigError("Deep max_tokens must not be smaller than max_tokens")
+        limits = table(thinking.get("max_tokens", {}), set(levels), set(), "provider.thinking.max_tokens")
+        tokens = {level: integer(limits.get(level, value["max_tokens"]), "provider.thinking.max_tokens." + level)
+                  for level in levels}
+        if any(limit < value["max_tokens"] for limit in tokens.values()):
+            raise ConfigError("Thinking max_tokens must not be smaller than provider.max_tokens")
+        thinking = {"levels": list(levels), "max_tokens": tokens}
         protocol = value.get("protocol", VENDOR_PROTOCOLS.get(vendor, "openai_chat"))
         if vendor != "fake" and protocol not in {"openai_responses", "gemini"}:
             raise ConfigError("Thinking is unsupported for this provider protocol")

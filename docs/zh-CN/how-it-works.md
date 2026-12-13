@@ -88,10 +88,10 @@ Relevant summaries automatically appear in ## Memory from the current person's u
 
 （主人以外的人：第一行是 "This is a private conversation."，并且没有 "and private/"。）
 
-配置了 [`provider.thinking`](configuration.md#provider) 时，"The budget covers …" 前面会多一行：
+配置了 [`provider.thinking`](configuration.md#provider) 时，"The budget covers …" 前面会多一行（这里以 `low`、`medium`、`high` 三档为例）：
 
 ```text
-You start each session with quick thinking. When something is interesting, difficult or important and you want to think it over, call think_deeper before you answer; it lasts until the session ends and costs more of your allowance.
+You start each session with low thinking. Your thinking levels, from quickest to deepest, are low, medium, high. Use set_thinking to change level at any time; go deeper before you answer when something is interesting, difficult or important. Deeper thinking costs more of your allowance; the ledger shows what each level has cost you.
 ```
 
 ## 工具
@@ -102,7 +102,7 @@ You start each session with quick thinking. When something is interesting, diffi
 | `settle_done` | 所有会话 | 免费 |
 | `do_nothing` | 所有会话 | 免费 |
 | `next_wake` | 主会话 | 免费 |
-| `think_deeper` | 所有会话（配置了 `provider.thinking` 时） | 之后的模型调用更贵 |
+| `set_thinking` | 所有会话（配置了 `provider.thinking` 时） | 免费；档位越深，之后的模型调用越贵 |
 | `x_post`、`x_reply`、`x_repost` | 主会话 | X API，不占零花钱 |
 | `x_read_timeline`、`x_search` | 主会话 | X API，不占零花钱 |
 | `x_dm_open` | 主会话 | X API，不占零花钱（一条一条读，每秒最多一次请求） |
@@ -119,11 +119,11 @@ You start each session with quick thinking. When something is interesting, diffi
 
 配置了 [`provider.thinking`](configuration.md#provider) 时，Bot 自己决定想多深。模型不变，变的只是思考档位。
 
-- 每个会话（主会话和每个私聊）都从 `normal` 档开始。
-- Bot 调用 `think_deeper` 并写一句理由，这个会话之后的模型调用都用 `deep` 档；下个会话又从 `normal` 开始。
-- 和 `think_deeper` 同时调用的其他工具不会执行，所以没想清楚之前什么都不会发出去。Bot 会被告知，需要的话可以再调用一次。
-- 零花钱不够深想，或深想调用失败，会话就退回 `normal` 继续，并且不能再换。结果不明的失败调用按预留的全额记账。
-- 账本里深想的花费单列为 "deep thinking"。最近 200 次换档（时间、会话、理由）记在 `state.json` 的 `deep_thinking` 里给主人看；Bot 看不到，理由里可能提到私聊内容。
+- 档位由你列出，从浅到深。每个会话（主会话和每个私聊）都从第一档开始。
+- Bot 用 `set_thinking` 选一档并写一句理由，随时可升可降，对这个会话之后的模型调用生效。
+- 往更深的档换时，同时调用的其他工具不会执行，所以没想清楚之前什么都不会发出去。Bot 会被告知，需要的话可以再调用一次。
+- 零花钱不够某一档，或那一档调用失败，会话就退回第一档；这一档和更深的档在会话结束前不能再用。结果不明的失败调用按预留的全额记账。
+- 账本里每一档单列（例如 "model, high thinking"），带次数和平均花费。最近 200 次换档（时间、会话、从哪档到哪档、理由）记在 `state.json` 的 `thinking_changes` 里给主人看，理由里可能提到私聊内容。
 
 ## 记忆
 

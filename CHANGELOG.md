@@ -4,6 +4,22 @@ Configuration changes that need action are marked **Config**. What the bot itsel
 
 需要你改配置的变化标为 **配置**。升级后告诉 Bot 本身的内容见 [UPDATES.md](UPDATES.md)。
 
+## 0.13.1 — 2026-12-11
+
+### English
+
+- **Thinking levels**: the bot now chooses among all the levels you list, up or down at any time, with `set_thinking` (replaces `think_deeper`). Sessions still start at the first level. The ledger shows the number of calls and the average cost of each level.
+- If the allowance cannot cover a level, or a call at it fails, the session goes back to the first level; that level and deeper ones stay unavailable until the session ends.
+- **Config**: `provider.thinking` is now `{levels: [low, medium, high], max_tokens: {high: 8192}}`. The 0.13.0 keys `normal`, `deep` and `deep_max_tokens` are rejected.
+- `vessel check` calls every configured level.
+
+### 中文
+
+- **思考档位**：Bot 现在用 `set_thinking` 在你列出的所有档位里自己选，随时可升可降（取代 `think_deeper`）。会话仍从第一档开始。账本列出每一档的调用次数和平均花费。
+- 零花钱不够某一档，或那一档调用失败，会话就退回第一档；这一档和更深的档在会话结束前不能再用。
+- **配置**：`provider.thinking` 改为 `{levels: [low, medium, high], max_tokens: {high: 8192}}`。0.13.0 的 `normal`、`deep`、`deep_max_tokens` 不再接受。
+- `vessel check` 会把配置的每一档都调用一遍。
+
 ## 0.13.0 — 2026-12-11
 
 ### English

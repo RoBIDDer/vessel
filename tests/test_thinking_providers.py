@@ -84,15 +84,15 @@ def test_session_switch_replays_native_reasoning_in_real_protocol(runtime: Runti
                                                                  monkeypatch: pytest.MonkeyPatch, protocol: str) -> None:
     first = payload(protocol)
     if protocol == "openai_responses":
-        first["output"][-1].update(name="think_deeper", arguments='{"reason": "Interesting example"}')
+        first["output"][-1].update(name="set_thinking", arguments='{"level": "high", "reason": "Interesting example"}')
         native = first["output"]
     else:
         native = first["candidates"][0]["content"]["parts"]
-        native[-1]["functionCall"].update(name="think_deeper", args={"reason": "Interesting example"})
+        native[-1]["functionCall"].update(name="set_thinking", args={"level": "high", "reason": "Interesting example"})
     transport = FakeTransport([response(first), response(check_payload(protocol, tool=False))])
     monkeypatch.setenv("EXAMPLE_LLM_KEY", FICTIONAL_KEY)
     selected = replace(config, provider=provider_config({**settings(protocol), "max_tokens": 64,
-        "thinking": {"normal": "low", "deep": "high", "deep_max_tokens": 256}}))
+        "thinking": {"levels": ["low", "medium", "high"], "max_tokens": {"high": 256}}}))
     provider = build_provider(selected.provider, transport)
     run = runtime(settings=selected, provider=provider)
     outcome = run.engine.sessions.run(Scope("main"), "system", "user", [], NOW, Limits(), [])

@@ -7,6 +7,7 @@ from datetime import datetime
 from decimal import Decimal, InvalidOperation
 import logging
 import math
+import re
 from uuid import uuid4
 from zoneinfo import ZoneInfo
 
@@ -19,7 +20,7 @@ ALLOWANCE_POOLS = frozenset({"model", "model_deep", "provider", "draw"})
 
 
 def is_allowance_pool(pool: str) -> bool:
-    return pool in ALLOWANCE_POOLS
+    return pool in ALLOWANCE_POOLS or re.fullmatch(r"model_[a-z]+", pool) is not None
 
 
 def money(value: str | float | int | Decimal) -> Decimal:
@@ -155,6 +156,7 @@ class Budget:
             if not is_allowance_pool(category):
                 continue
             label = {"provider": "model", "model_deep": "deep thinking"}.get(category,
+                f"model, {category[6:]} thinking" if re.fullmatch(r"model_[a-z]+", category) else
                 f"{category} (other)" if "_" not in category and category != "model" else category)
             item = categories.setdefault(label, {"amount": Decimal(0), "count": 0})
             item["amount"] += money(amount)
@@ -177,7 +179,7 @@ def render_budget(view: Json) -> str:
     for name, item in sorted(view["categories"].items(), key=lambda pair: (-pair[1]["amount"], pair[0])):
         count = item["count"]
         suffix = f" ({count})"
-        if name in {"model", "deep thinking"}:
+        if name in {"model", "deep thinking"} or name.startswith("model, "):
             average = item["amount"] / count if count else Decimal(0)
             suffix = f" ({count} calls, avg {format_money(average)})"
         categories.append(f"{name} {format_money(item['amount'])}{suffix}")

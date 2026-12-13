@@ -84,7 +84,7 @@ docker compose run --rm bot python -m vessel check --data /data
 
 `check` 会做几次小额的真实调用，费用记为维护费（不占零花钱）：
 
-- **模型**：一次工具调用及其回放，验证原生推理数据能正确往返；再发一张 64×64 的测试图，验证能看图；配置了 `provider.thinking` 时，第一次调用用 `normal` 档，第二次用 `deep` 档；
+- **模型**：一次工具调用及其回放，验证原生推理数据能正确往返；再发一张 64×64 的测试图，验证能看图；配置了 `provider.thinking` 时，每一档都调用一次；
 - **记忆**：写 `public/vessel-check.md`，读回、列目录、搜索；
 - **X**：确认令牌属于 `account_id` 这个账号；
 - **画图**：只有加 `--draw` 才做，每个画图模型画一张。

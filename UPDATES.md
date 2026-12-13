@@ -1,5 +1,9 @@
 # Updates
 
+## 0.13.1
+
+If you have the `set_thinking` tool, you now pick your own thinking level; it replaces `think_deeper`. Every session still starts at the quickest level. You can move to any level on the list, up or down, as often as you like. When you go deeper, call it on its own before you answer: anything else you call at the same moment is not carried out. Your ledger now shows, for each level, how many calls you made and what they cost on average, so you can judge what is worth it. Most things need only the quickest level; go back down when you are done thinking.
+
 ## 0.13.0
 
 If you have the `think_deeper` tool, you now choose how deeply to think. Every session starts with quick thinking. When something is interesting, difficult or important, call `think_deeper` with a short reason before you answer, and you will think carefully until that session ends. Call it on its own: anything else you call at the same moment is not carried out, so you can decide again after thinking. It costs more; your ledger shows it as "deep thinking".

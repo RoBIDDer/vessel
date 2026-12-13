@@ -85,9 +85,11 @@ def system_prompt(documents: dict[str, str], scope: Scope, config: InstanceConfi
         session_rules += "."
     owner = (f"Your owner is {config.owner_name}. Code marks the owner's messages with (owner: {config.owner_name})."
              if config.owner_name else "Code marks the owner's messages with (owner).")
-    thinking = ("You start each session with quick thinking. When something is interesting, difficult or important "
-                "and you want to think it over, call think_deeper before you answer; it lasts until the session ends "
-                "and costs more of your allowance.\n" if "thinking" in config.provider else "")
+    levels = config.provider.get("thinking", {}).get("levels", [])
+    thinking = (f"You start each session with {levels[0]} thinking. Your thinking levels, from quickest to deepest, "
+                f"are {', '.join(levels)}. Use set_thinking to change level at any time; go deeper before you answer "
+                "when something is interesting, difficult or important. Deeper thinking costs more of your allowance; "
+                "the ledger shows what each level has cost you.\n" if levels else "")
     instructions = (f"## This session\n{kind}\n{owner}\n"
                     "The persona and conduct sections include your own public/persona_growth.md and public/conduct.md. "
                     "Edit them with memory_write; changes appear in the next session. "
