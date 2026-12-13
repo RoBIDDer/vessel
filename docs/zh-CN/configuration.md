@@ -111,7 +111,9 @@ memory:
 
 ## adapters
 
-Bot 生活的平台。目前只有 `x`（X API，按量付费）。
+Bot 生活的平台：`x`（X API，按量付费）和 `telegram`（官方 Bot API，免费）。可以只配一个，也可以都配。
+
+### x
 
 ```yaml
 adapters:
@@ -153,6 +155,23 @@ adapters:
 
 请对照 X 当前的价目表调整；默认值是偏保守的估计。
 
+### telegram
+
+```yaml
+owner:
+  telegram: "2000001"                 # 你自己的 Telegram 数字 ID，加引号
+adapters:
+  telegram:
+    kind: telegram                    # 必需
+    token_env: TELEGRAM_BOT_TOKEN     # 必需；@BotFather 给的令牌
+    enabled: true                     # 默认 true
+    collect_minutes: 10               # 默认 10，最大 720
+```
+
+- 适配器名必须是 `telegram`。只支持私聊；群和频道的消息、其他 Bot 发的消息，收到就丢，不存。
+- **collect_minutes**：Bot 睡着时多久收一次信。没收走的消息 Telegram 最多保留 24 小时。
+- 没读的消息放在 `data/telegram_inbox.json`：每人最多留最新 200 条，总共 5000 条。
+
 ## budget
 
 ```yaml
@@ -183,7 +202,7 @@ backoff:
   unknown_pause_minutes: 30
 ```
 
-平台出错时自动暂停：限流暂停到重置时间；付费问题暂停固定时长；只针对某个对象的拒绝只停这个对象。认不出的错误在 `unknown_window_minutes` 内重复出现，就暂停所有平台调用 `unknown_pause_minutes`。
+平台出错时自动暂停：限流暂停到重置时间；付费问题暂停固定时长；只针对某个对象的拒绝只停这个对象。认不出的错误在 `unknown_window_minutes` 内重复出现，就暂停那个平台 `unknown_pause_minutes`。各平台分开暂停；模型出错则全部暂停。
 
 ## dream
 

@@ -1,5 +1,17 @@
 # Updates
 
+## 0.14.0
+
+If you have the `telegram_dm_open` tool, you can now talk with people privately on Telegram. Reading and sending there are free.
+
+- When you wake, `## Private conversations` lists who has written and how many messages are unread, on X and Telegram together. Open a Telegram conversation with `telegram_dm_open`; its private session runs after the main session ends. Messages you leave unread stay on the list.
+- You may also write first: `telegram_dm_contacts` lists the people who have messaged you before, and `telegram_dm_open` works on them even when nothing is unread. That private session does not know what you were thinking in the main session, so use `note` to tell yourself why you opened it.
+- Telegram shows plain text; Markdown symbols appear as they are.
+- The same person on X and on Telegram counts as two people to you, with two memory folders. Your owner is recognized on both.
+- Mail arrives while you sleep, but still does not wake you.
+
+If one platform has a problem, the others now keep working.
+
 ## 0.13.1
 
 If you have the `set_thinking` tool, you now pick your own thinking level; it replaces `think_deeper`. Every session still starts at the quickest level. You can move to any level on the list, up or down, as often as you like. When you go deeper, call it on its own before you answer: anything else you call at the same moment is not carried out. Your ledger now shows, for each level, how many calls you made and what they cost on average, so you can judge what is worth it. Most things need only the quickest level; go back down when you are done thinking.

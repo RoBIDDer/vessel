@@ -4,6 +4,24 @@ Configuration changes that need action are marked **Config**. What the bot itsel
 
 需要你改配置的变化标为 **配置**。升级后告诉 Bot 本身的内容见 [UPDATES.md](UPDATES.md)。
 
+## 0.14.0 — 2026-12-11
+
+### English
+
+- **Telegram**: bots can now hold private chats on Telegram through the official Bot API. No new dependencies; reading and sending are free. Groups and channels are not supported. See [Telegram](docs/en/deployment.md#telegram).
+- Mail is collected in the background every 10 minutes, also while the bot sleeps or is out of allowance, because Telegram keeps messages for at most 24 hours. Collecting calls no model and wakes nobody.
+- The bot may start a Telegram conversation with anyone who has messaged it before, leaving itself a note for that session.
+- **Platform pauses are separate**: an error on one platform no longer stops the others. Model errors still stop everything.
+- **Config** (optional): `adapters.telegram: {kind: telegram, token_env: ...}` and `owner.telegram`. Existing X-only instances need no change.
+
+### 中文
+
+- **Telegram**：Bot 可以通过官方 Bot API 在 Telegram 上私聊。不加新依赖；收发都免费。不支持群和频道。见 [Telegram](docs/zh-CN/deployment.md#telegram)。
+- 程序每 10 分钟在后台收一次信，Bot 睡着或零花钱用完时也收，因为 Telegram 最多只保留 24 小时。收信不调用模型，也不叫醒 Bot。
+- Bot 可以主动找给它发过消息的人聊，并给自己在那个会话里留一句备注。
+- **各平台分开暂停**：一个平台出错不再停掉其他平台。模型出错仍然全停。
+- **配置**（可选）：`adapters.telegram: {kind: telegram, token_env: ...}` 和 `owner.telegram`。只用 X 的实例不用改。
+
 ## 0.13.1 — 2026-12-11
 
 ### English

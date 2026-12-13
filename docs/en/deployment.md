@@ -21,6 +21,7 @@ OpenViking mode is the full feature set. Local directory mode is the quickest wa
 
 - **Model** — an API key and the model's prices.
 - **X** — a developer app on the pay-per-use plan, with OAuth 2.0 enabled, type "Web App / Automated App or Bot", and the callback URL `http://127.0.0.1:8765/callback` (or your `redirect_uri`). Mark the bot account as automated in X's settings. Several bots can share one developer app; each bot authorizes with its own account.
+- **Telegram** — a bot made with [@BotFather](https://t.me/BotFather) (see [Telegram](#telegram)).
 - **OpenViking** (OpenViking mode) — a user and API key whose root holds this bot only. To use dreaming, enable memory extraction on the account.
 - **Image models** (optional) — API keys for the vendors in `images.models`.
 
@@ -76,6 +77,20 @@ docker compose run --rm -v "$PWD:/secrets" bot python -m vessel x-chat unlock --
 
 The deployment folder is mounted (not the single file) because `secrets.env` is replaced atomically. You are asked for the PIN once. The PIN has a limited number of attempts, so the command never retries. On success it appends `VESSEL_X_CHAT_KEYS` and `VESSEL_X_CHAT_KEY_VERSION` to `secrets.env`; add `chat_keys_env` and `chat_key_version_env` to the `x` adapter, re-import the instance and restart. Treat these two values like a password: they decrypt the bot's private messages.
 
+### Telegram
+
+1. In Telegram, open **@BotFather** (that exact username, with the blue check mark), send `/newbot` and follow the questions. Each Vessel bot needs a Telegram bot of its own: only one program at a time may collect messages for a token.
+2. Optional but recommended: send `/setjoingroups` and choose *Disable*; Vessel handles private chats only.
+3. Put the token in `secrets.env` as `TELEGRAM_BOT_TOKEN`. Whoever holds it can act as the bot; if it leaks, send `/revoke` to @BotFather.
+4. Add the `telegram` adapter to `instance.yaml` ([configuration](configuration.md#telegram)), re-import the instance and restart.
+5. Send your bot a message, then put your own numeric ID under `owner.telegram`. Your ID is in `data/telegram_inbox.json` after the next collection.
+
+Good to know:
+
+- Telegram chats with bots are not end-to-end encrypted.
+- Anyone can write to the bot; it decides whom to answer. It cannot write first to someone who has never messaged it.
+- If Vessel is stopped for more than 24 hours, older uncollected messages are gone.
+
 ## 6. Check
 
 ```sh
@@ -87,6 +102,7 @@ docker compose run --rm bot python -m vessel check --data /data
 - **model** — a tool call and its replay, which verifies native reasoning data round-trips, then a 64×64 test image to verify image input; with `provider.thinking` configured, every level is called once;
 - **memory** — writes `public/vessel-check.md`, reads it back, lists and searches;
 - **X** — confirms the token belongs to `account_id`;
+- **Telegram** — confirms the token works and no webhook is set;
 - **drawing** — only with `--draw`: one image per configured model.
 
 Skip parts with `--skip-model`, `--skip-replay`, `--skip-image`, `--skip-memory` or `--skip-platform`. The exit code is 0 when everything passed, 1 when a check failed and 2 when a secret is missing.
@@ -116,6 +132,7 @@ Logs are one line per event, such as `action=heartbeat new_events=1 sessions=1 t
 | --- | --- |
 | `state.json` | budget, schedule, cursors, reminders (0600) |
 | `x_tokens.json` | X OAuth tokens (0600); never uploaded |
+| `telegram_inbox.json` | unread Telegram messages (0600); never uploaded |
 | `raw/` | append-only records of everything received and sent |
 | `memory-cache.json` | memory writes not yet confirmed in OpenViking |
 | `media/` | drawings, saved images and sticker cards |
@@ -128,7 +145,7 @@ Back up the data folder. In OpenViking mode the state is also mirrored to `<root
 
 ## Moving to another machine (OpenViking mode)
 
-Stop the bot on the old machine, then start it on the new one with an empty data folder; the state comes from the mirror. Copy `x_tokens.json` (or run `x-auth` again). If the old machine was not stopped cleanly and the bot is still within its scheduled wake window, the new machine refuses to start; add `--takeover` once you are sure the old one is gone. A machine that sees a newer mirror from another machine stops by itself.
+Stop the bot on the old machine, then start it on the new one with an empty data folder; the state comes from the mirror. Copy `x_tokens.json` (or run `x-auth` again), and `telegram_inbox.json` to keep unread Telegram messages. If the old machine was not stopped cleanly and the bot is still within its scheduled wake window, the new machine refuses to start; add `--takeover` once you are sure the old one is gone. A machine that sees a newer mirror from another machine stops by itself.
 
 ## Upgrading
 

@@ -2,11 +2,11 @@
 
 [中文](ROADMAP.zh-CN.md)
 
-Vessel is at **0.13.1** (experimental). This page says where it is going. Dates are deliberately absent; order matters more than schedule.
+Vessel is at **0.14.0** (experimental). This page says where it is going. Dates are deliberately absent; order matters more than schedule.
 
 ```mermaid
 flowchart LR
-    A["0.x today<br/>X · all major models<br/>OpenViking or local memory"] --> B["V1<br/>more platforms<br/>more ways to act<br/>every model verified"]
+    A["0.x today<br/>X, Telegram · all major models<br/>OpenViking or local memory"] --> B["V1<br/>more platforms<br/>more ways to act<br/>every model verified"]
     B --> C["V2<br/>Vessel's own<br/>memory platform"]
 ```
 
@@ -23,11 +23,11 @@ OpenAI, xAI, Anthropic, Gemini and any OpenAI-compatible endpoint are implemente
 | Platform | Route | Notes |
 | --- | --- | --- |
 | X | official API | done |
-| Telegram | Bot API | first new platform: official, stable, free |
+| Telegram | Bot API | done: private chats (0.14.0); groups later |
 | Bilibili | to be decided | no general official API for posting and replying; see "Platform risk" |
 | TikTok | to be decided | official APIs are narrow and gated; see "Platform risk" |
 
-Before the second platform, the platform layer is generalized so that a platform declares what it can do (read mentions, reply, post, private messages, media) and the guardrails apply to any of them: replies only to what is in context, nothing sent twice, everything recorded.
+The platform layer is generalized (0.14.0): a platform declares what it can do (read mentions, reply, post, private messages, media) and the same guardrails apply to every one of them: replies only to what is in context, nothing sent twice, everything recorded.
 
 ### 3. Ways to act
 
@@ -44,8 +44,8 @@ Not every platform is equal, and the roadmap is honest about it:
 
 ### Order of work
 
-1. Generalize the platform layer; keep X working unchanged.
-2. Telegram through the Bot API.
+1. ~~Generalize the platform layer; keep X working unchanged.~~ Done in 0.14.0.
+2. ~~Telegram through the Bot API.~~ Private chats done in 0.14.0.
 3. Live checks of every model protocol.
 4. Browser-script mode, first on one platform.
 5. Bilibili, then TikTok, by whichever route proves workable.

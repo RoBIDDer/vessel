@@ -21,6 +21,7 @@ OpenViking 模式功能最全。本地目录模式适合先试用。
 
 - **模型**：API 密钥，以及该模型的单价。
 - **X**：按量付费的开发者应用，开启 OAuth 2.0，类型选「Web App / Automated App or Bot」，回调地址填 `http://127.0.0.1:8765/callback`（或你配置的 `redirect_uri`）。在 X 设置里把 Bot 账号标为自动化账号。多个 Bot 可以共用一个开发者应用，各自用自己的账号授权。
+- **Telegram**：用 [@BotFather](https://t.me/BotFather) 建一个机器人（见 [Telegram](#telegram)）。
 - **OpenViking**（OpenViking 模式）：一个用户和 API 密钥，它的根目录只给这个 Bot 用。要做梦的话，在账户上开启记忆提炼。
 - **画图模型**（可选）：`images.models` 里各家厂商的 API 密钥。
 
@@ -76,6 +77,20 @@ docker compose run --rm -v "$PWD:/secrets" bot python -m vessel x-chat unlock --
 
 这里挂载整个部署文件夹而不是单个文件，因为 `secrets.env` 会被原子替换。PIN 只问一次；PIN 的尝试次数有限，所以命令出错后不会重试。成功后会在 `secrets.env` 末尾追加 `VESSEL_X_CHAT_KEYS` 和 `VESSEL_X_CHAT_KEY_VERSION`；再在 `x` 适配器里加上 `chat_keys_env` 和 `chat_key_version_env`，重新导入实例并重启。这两个值要像密码一样保管：它们能解密 Bot 的私信。
 
+### Telegram
+
+1. 在 Telegram 里打开 **@BotFather**（用户名必须一字不差，带蓝色认证标），发 `/newbot`，按提示建好。每个 Vessel Bot 要有自己的 Telegram 机器人：一个令牌同一时间只能有一个程序收信。
+2. 可选，建议做：发 `/setjoingroups`，选 *Disable*，因为 Vessel 只处理私聊。
+3. 把令牌填进 `secrets.env` 的 `TELEGRAM_BOT_TOKEN`。谁拿到令牌谁就能冒充这个 Bot；万一泄露，给 @BotFather 发 `/revoke` 换新的。
+4. 在 `instance.yaml` 里加上 `telegram` 适配器（[配置](configuration.md#telegram)），重新导入实例并重启。
+5. 给你的 Bot 发一条消息，再把你自己的数字 ID 填到 `owner.telegram`。下次收信后，`data/telegram_inbox.json` 里能看到你的 ID。
+
+需要知道的：
+
+- 和 Telegram 机器人的聊天不是端到端加密的。
+- 谁都能给 Bot 发消息，理不理由它决定。没给它发过消息的人，它没法主动找。
+- Vessel 停了超过 24 小时，期间更早的消息会丢。
+
 ## 6. 自检
 
 ```sh
@@ -87,6 +102,7 @@ docker compose run --rm bot python -m vessel check --data /data
 - **模型**：一次工具调用及其回放，验证原生推理数据能正确往返；再发一张 64×64 的测试图，验证能看图；配置了 `provider.thinking` 时，每一档都调用一次；
 - **记忆**：写 `public/vessel-check.md`，读回、列目录、搜索；
 - **X**：确认令牌属于 `account_id` 这个账号；
+- **Telegram**：确认令牌可用，并且没有设 webhook；
 - **画图**：只有加 `--draw` 才做，每个画图模型画一张。
 
 可以用 `--skip-model`、`--skip-replay`、`--skip-image`、`--skip-memory`、`--skip-platform` 跳过部分检查。全部通过退出码为 0，有检查失败为 1，缺少密钥为 2。
@@ -116,6 +132,7 @@ docker compose logs -f bot
 | --- | --- |
 | `state.json` | 预算、作息安排、游标、提醒（0600） |
 | `x_tokens.json` | X 的 OAuth 令牌（0600）；不会上传 |
+| `telegram_inbox.json` | 还没读的 Telegram 消息（0600）；不会上传 |
 | `raw/` | 收到和发出的一切的只追加记录 |
 | `memory-cache.json` | 还没在 OpenViking 确认的记忆写入 |
 | `media/` | 画的图、收藏的图和表情包卡片 |
@@ -128,7 +145,7 @@ docker compose logs -f bot
 
 ## 换机器（OpenViking 模式）
 
-先在旧机器上停止 Bot，再在新机器上用空的数据文件夹启动，状态会从镜像恢复。把 `x_tokens.json` 拷过去（或者重新运行 `x-auth`）。如果旧机器没有正常停止，而 Bot 还在它安排的醒来时间窗口内，新机器会拒绝启动；确认旧机器已经不在运行后，加一次 `--takeover`。发现别的机器写了更新的镜像时，本机会自己停下。
+先在旧机器上停止 Bot，再在新机器上用空的数据文件夹启动，状态会从镜像恢复。把 `x_tokens.json` 拷过去（或者重新运行 `x-auth`）；想保留没读的 Telegram 消息，再拷 `telegram_inbox.json`。如果旧机器没有正常停止，而 Bot 还在它安排的醒来时间窗口内，新机器会拒绝启动；确认旧机器已经不在运行后，加一次 `--takeover`。发现别的机器写了更新的镜像时，本机会自己停下。
 
 ## 升级
 

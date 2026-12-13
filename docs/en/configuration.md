@@ -111,7 +111,9 @@ Put the root under `resources/`, not `memories/`: OpenViking appends metadata to
 
 ## adapters
 
-Platforms the bot lives on. Currently `x` (the X API, pay-per-use).
+Platforms the bot lives on: `x` (the X API, pay-per-use) and `telegram` (the official Bot API, free). Configure either or both.
+
+### x
 
 ```yaml
 adapters:
@@ -153,6 +155,23 @@ adapters:
 
 Check X's current pricing and adjust; the defaults are conservative estimates.
 
+### telegram
+
+```yaml
+owner:
+  telegram: "2000001"                 # your own numeric Telegram ID, quoted
+adapters:
+  telegram:
+    kind: telegram                    # required
+    token_env: TELEGRAM_BOT_TOKEN     # required; the token from @BotFather
+    enabled: true                     # default true
+    collect_minutes: 10               # default 10, at most 720
+```
+
+- The adapter name must be `telegram`. Private chats only; messages in groups and channels, and messages from other bots, are dropped unread.
+- **collect_minutes** — how often mail is collected while the bot sleeps. Telegram keeps uncollected messages for at most 24 hours.
+- Unread messages wait in `data/telegram_inbox.json`: at most the newest 200 per person and 5000 in all.
+
 ## budget
 
 ```yaml
@@ -183,7 +202,7 @@ backoff:
   unknown_pause_minutes: 30
 ```
 
-Platform errors pause the bot automatically: rate limits until the reset time, payment errors for a fixed time, target-specific refusals only for that target. An unrecognised error that repeats within `unknown_window_minutes` pauses all platform calls for `unknown_pause_minutes`.
+Platform errors pause the bot automatically: rate limits until the reset time, payment errors for a fixed time, target-specific refusals only for that target. An unrecognised error that repeats within `unknown_window_minutes` pauses that platform for `unknown_pause_minutes`. Each platform pauses on its own; model errors pause everything.
 
 ## dream
 
