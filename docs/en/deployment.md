@@ -113,6 +113,25 @@ Good to know:
 - Collecting costs nothing. What the bot reads counts toward its allowance like any other conversation, and a busy group can use it up.
 - Bots do not see each other's messages on Telegram.
 
+## Bilibili (read-only)
+
+Optional. Give each bot its own dedicated Bilibili account and sign in from that bot's deployment folder:
+
+```sh
+docker compose run --rm bot python -m vessel bilibili-auth login --data /data
+```
+
+Vessel renders a QR code directly in the terminal (and prints the URL). Scan it with the Bilibili mobile app and select long-term login; it waits up to 3 minutes. Only read-only cookies (`SESSDATA`, `DedeUserID`, `buvid3`) and expiry metadata are written to `data/bilibili_login.json` (0600, never uploaded); `bili_jct` is never stored.
+
+Check or clear the local login at any time:
+
+```sh
+docker compose run --rm bot python -m vessel bilibili-auth status --data /data
+docker compose run --rm bot python -m vessel bilibili-auth logout --data /data
+```
+
+Cookies are not auto-renewed. When 14 days or fewer remain (or after expiry), `vessel check` prints a reminder to scan again. Unauthenticated browsing still works without logging in, but subtitles and full comment pages require an active login.
+
 ## 6. Check
 
 ```sh
@@ -125,6 +144,7 @@ docker compose run --rm bot python -m vessel check --data /data
 - **memory** — writes `public/vessel-check.md`, reads it back, lists and searches;
 - **X** — confirms the token belongs to `account_id`;
 - **Telegram** — confirms the token works and no webhook is set; for each listed group, that the bot is a member and may speak;
+- **Bilibili** — verifies reachability (WBI signing keys) and reports login status (masked UID and remaining days), warning without failing when not signed in, expired, or within 14 days of expiry;
 - **drawing** — only with `--draw`: one image per configured model.
 
 Skip parts with `--skip-model`, `--skip-replay`, `--skip-image`, `--skip-memory` or `--skip-platform`. The exit code is 0 when everything passed, 1 when a check failed and 2 when a secret is missing.
@@ -157,6 +177,7 @@ Logs are one line per event, such as `action=heartbeat new_events=1 sessions=1 t
 | `telegram_inbox.json` | unread Telegram messages (0600); never uploaded |
 | `telegram_groups/` | recent messages of Telegram groups, one file per group (0600); never uploaded |
 | `telegram_groups.json` | names and ID changes of Telegram groups (0600); never uploaded |
+| `bilibili_login.json` | read-only Bilibili cookies (`SESSDATA`, `DedeUserID`, `buvid3`) (0600); never uploaded |
 | `raw/` | append-only records of everything received and sent |
 | `memory-cache.json` | memory writes not yet confirmed in OpenViking |
 | `media/` | drawings, saved images and sticker cards |
@@ -169,7 +190,7 @@ Back up the data folder. In OpenViking mode the state is also mirrored to `<root
 
 ## Moving to another machine (OpenViking mode)
 
-Stop the bot on the old machine, then start it on the new one with an empty data folder; the state comes from the mirror. Copy `x_tokens.json` (or run `x-auth` again), and `telegram_inbox.json`, `telegram_groups.json` and `telegram_groups/` to keep unread Telegram messages. If the old machine was not stopped cleanly and the bot is still within its scheduled wake window, the new machine refuses to start; add `--takeover` once you are sure the old one is gone. A machine that sees a newer mirror from another machine stops by itself.
+Stop the bot on the old machine, then start it on the new one with an empty data folder; the state comes from the mirror. Copy `x_tokens.json` (or run `x-auth` again), `bilibili_login.json` (or run `bilibili-auth login` again), and `telegram_inbox.json`, `telegram_groups.json` and `telegram_groups/` to keep unread Telegram messages. If the old machine was not stopped cleanly and the bot is still within its scheduled wake window, the new machine refuses to start; add `--takeover` once you are sure the old one is gone. A machine that sees a newer mirror from another machine stops by itself.
 
 ## Upgrading
 

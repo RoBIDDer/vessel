@@ -113,6 +113,25 @@ docker compose run --rm -v "$PWD:/secrets" bot python -m vessel x-chat unlock --
 - 收消息不花钱。Bot 看的内容和平时聊天一样算零花钱，群太热闹可能很快用完。
 - 在 Telegram 上，Bot 之间互相看不到对方的消息。
 
+## Bilibili（只读）
+
+可选。为每个 Bot 准备各自独立的专用 B 站账号，在该 Bot 的部署文件夹里扫码登录：
+
+```sh
+docker compose run --rm bot python -m vessel bilibili-auth login --data /data
+```
+
+Vessel 会在终端直接画出二维码（并打印网址）。用手机 B 站扫码并选「长期登录」，最多等待 3 分钟。本地只把只读所需 Cookie（`SESSDATA`、`DedeUserID`、`buvid3`）和到期时间写进 `data/bilibili_login.json`（0600，不上传）；绝不保存 `bili_jct`。
+
+随时可以查看或清除本机登录：
+
+```sh
+docker compose run --rm bot python -m vessel bilibili-auth status --data /data
+docker compose run --rm bot python -m vessel bilibili-auth logout --data /data
+```
+
+不做自动续期。剩余不超过 14 天或已过期时，`vessel check` 会提醒重新扫码。未登录也能启动并搜索、看热门、看视频信息和封面，但读字幕和完整评论翻页需要有效登录。
+
 ## 6. 自检
 
 ```sh
@@ -125,6 +144,7 @@ docker compose run --rm bot python -m vessel check --data /data
 - **记忆**：写 `public/vessel-check.md`，读回、列目录、搜索；
 - **X**：确认令牌属于 `account_id` 这个账号；
 - **Telegram**：确认令牌可用，并且没有设 webhook；列出来的每个群，确认 Bot 在群里、能说话；
+- **Bilibili**：确认能连上 B 站并取得 WBI 密钥，并报告登录状态（昵称、UID 后 4 位、剩余天数）；未登录、快过期（≤ 14 天）或已过期只作提醒，不算失败；
 - **画图**：只有加 `--draw` 才做，每个画图模型画一张。
 
 可以用 `--skip-model`、`--skip-replay`、`--skip-image`、`--skip-memory`、`--skip-platform` 跳过部分检查。全部通过退出码为 0，有检查失败为 1，缺少密钥为 2。
@@ -157,6 +177,7 @@ docker compose logs -f bot
 | `telegram_inbox.json` | 还没读的 Telegram 消息（0600）；不会上传 |
 | `telegram_groups/` | Telegram 群最近的消息，一个群一个文件（0600）；不会上传 |
 | `telegram_groups.json` | Telegram 群的名字和群号变化（0600）；不会上传 |
+| `bilibili_login.json` | B 站只读 Cookie（`SESSDATA`、`DedeUserID`、`buvid3`）（0600）；不会上传 |
 | `raw/` | 收到和发出的一切的只追加记录 |
 | `memory-cache.json` | 还没在 OpenViking 确认的记忆写入 |
 | `media/` | 画的图、收藏的图和表情包卡片 |
@@ -169,7 +190,7 @@ docker compose logs -f bot
 
 ## 换机器（OpenViking 模式）
 
-先在旧机器上停止 Bot，再在新机器上用空的数据文件夹启动，状态会从镜像恢复。把 `x_tokens.json` 拷过去（或者重新运行 `x-auth`）；想保留没读的 Telegram 消息，再拷 `telegram_inbox.json`、`telegram_groups.json` 和 `telegram_groups/`。如果旧机器没有正常停止，而 Bot 还在它安排的醒来时间窗口内，新机器会拒绝启动；确认旧机器已经不在运行后，加一次 `--takeover`。发现别的机器写了更新的镜像时，本机会自己停下。
+先在旧机器上停止 Bot，再在新机器上用空的数据文件夹启动，状态会从镜像恢复。把 `x_tokens.json` 拷过去（或者重新运行 `x-auth`），把 `bilibili_login.json` 拷过去（或重新 `bilibili-auth login`）；想保留没读的 Telegram 消息，再拷 `telegram_inbox.json`、`telegram_groups.json` 和 `telegram_groups/`。如果旧机器没有正常停止，而 Bot 还在它安排的醒来时间窗口内，新机器会拒绝启动；确认旧机器已经不在运行后，加一次 `--takeover`。发现别的机器写了更新的镜像时，本机会自己停下。
 
 ## 升级
 

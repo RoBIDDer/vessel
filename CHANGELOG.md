@@ -4,6 +4,26 @@ Configuration changes that need action are marked **Config**. What the bot itsel
 
 需要你改配置的变化标为 **配置**。升级后告诉 Bot 本身的内容见 [UPDATES.md](UPDATES.md)。
 
+## 0.17.0 — 2026-12-12
+
+### English
+
+- **Bilibili (read-only)**: bots can now search Bilibili videos, browse popular videos, read video details and covers (`image_view`), read subtitles in 8000-character chunks with minute markers, and read comments. No posting, commenting, liking, following or messaging. No new dependencies (pure Python standard library, including terminal QR rendering and WBI signing).
+- In X and Telegram private/group chats, the bot also gets `bilibili_video`, `bilibili_subtitle` and `bilibili_comments` to inspect videos shared by others, without search or popular browsing.
+- **Per-bot local QR login**: `vessel bilibili-auth login` / `status` / `logout` signs in each bot's own dedicated Bilibili account and stores only read-only cookies (`SESSDATA`, `DedeUserID`, `buvid3`) in `data/bilibili_login.json` (0600, never uploaded; `bili_jct` is never stored). `vessel check` verifies Bilibili reachability and warns when not signed in, expired, or within 14 days of expiry.
+- **Safety and pacing**: requests are paced at least 1 second apart and capped per wake (`max_requests_per_wake`, default 60, max 200). Risk-control responses (HTTP 412 or codes -412 / -352) pause only Bilibili for 6 hours without retrying.
+- **Config** (optional): `adapters.bilibili: {kind: bilibili, enabled: true, max_requests_per_wake: 60}`. Unauthenticated read paths have been smoke-checked against live Bilibili; logged-in subtitle and comment pagination checks await a bot account login.
+- Added [NOTICE](NOTICE) crediting MIT references (`c1overzz/dsh-bili-scroll` and `AGI_Ananas/bilibili-mcp`).
+
+### 中文
+
+- **B 站（只读）**：Bot 现在可以搜 B 站视频、看热门、看视频详情和封面（复用 `image_view`）、按 8000 字分段读字幕（带每分钟时间标记）、读评论。不发评论、不私信、不点赞投币、不关注。不增加任何新依赖（纯 Python 标准库实现终端二维码与 WBI 签名）。
+- 在 X 和 Telegram 的私聊与群聊会话中，Bot 也可调用 `bilibili_video`、`bilibili_subtitle` 和 `bilibili_comments` 查看别人发来的视频，不开放搜索和热门。
+- **一 Bot 一号本地扫码登录**：新增 `vessel bilibili-auth login` / `status` / `logout`，为每个 Bot 独立扫码登录专用 B 站账号，仅把只读所需 Cookie（`SESSDATA`、`DedeUserID`、`buvid3`）存入 `data/bilibili_login.json`（0600，不上传；不存 `bili_jct`）。`vessel check` 会检查 B 站连通性，并在未登录、已过期或剩余 ≤ 14 天时提醒。
+- **节流与风控**：请求间隔至少 1 秒，每次醒来设上限（`max_requests_per_wake`，默认 60，最大 200）；遇到风控（HTTP 412 或返回码 -412 / -352）立刻仅暂停 B 站 6 小时，不重试、不影响 X 和 Telegram。
+- **配置**（可选）：`adapters.bilibili: {kind: bilibili, enabled: true, max_requests_per_wake: 60}`。未登录只读链路已用真实 B 站冒烟核对；登录后字幕和评论翻页待登录小号后核对。
+- 新增 [NOTICE](NOTICE)，注明 MIT 参考来源（`c1overzz/dsh-bili-scroll` 与 `AGI_Ananas/bilibili-mcp`）。
+
 ## 0.16.0 — 2026-12-11
 
 ### English

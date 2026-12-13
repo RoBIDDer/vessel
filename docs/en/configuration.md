@@ -111,7 +111,7 @@ Put the root under `resources/`, not `memories/`: OpenViking appends metadata to
 
 ## adapters
 
-Platforms the bot lives on: `x` (the X API, pay-per-use) and `telegram` (the official Bot API, free). Configure either or both.
+Platforms the bot lives on: `x` (the X API, pay-per-use), `telegram` (the official Bot API, free), and `bilibili` (read-only web browsing, free). Configure any combination.
 
 ### x
 
@@ -176,6 +176,23 @@ adapters:
 - **collect_minutes** — how often mail is collected while the bot sleeps. Telegram keeps uncollected messages for at most 24 hours.
 - Unread messages wait in `data/telegram_inbox.json`: at most the newest 200 per person and 5000 in all.
 - Group messages wait in `data/telegram_groups/`, one file per group: the last 7 days, at most the newest 3000 per group. When a group is upgraded to a supergroup its ID changes; Vessel follows along, and the configured ID and memory folder stay valid.
+
+### bilibili
+
+```yaml
+adapters:
+  bilibili:
+    kind: bilibili                    # required
+    enabled: true                     # default true
+    max_requests_per_wake: 60         # default 60, at most 200
+    timeout_seconds: 30               # default 30
+```
+
+- The adapter name must be `bilibili`. Read-only: search, popular videos, video details and covers, subtitles, and comments. No commenting, liking, following, or messaging.
+- No environment variable secrets are configured here. Each bot signs in to its own dedicated Bilibili account locally with `vessel bilibili-auth login`, storing only read-only cookies (`SESSDATA`, `DedeUserID`, `buvid3`) in `data/bilibili_login.json` (0600, never uploaded; `bili_jct` is never stored). See [Bilibili](deployment.md#bilibili-read-only).
+- The bot can start without signing in: search, popular, video details and covers work unauthenticated, while subtitles and full comment pages require a valid login.
+- **max_requests_per_wake** — request ceiling per wake (1–200), paced at least 1 second apart. Risk-control responses (HTTP 412 or codes -412 / -352) pause only Bilibili for 6 hours without retrying.
+- Because Bilibili has no general public read API, web endpoints may change and automated accounts carry platform risk.
 
 ## budget
 

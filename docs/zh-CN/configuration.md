@@ -111,7 +111,7 @@ memory:
 
 ## adapters
 
-Bot 生活的平台：`x`（X API，按量付费）和 `telegram`（官方 Bot API，免费）。可以只配一个，也可以都配。
+Bot 生活的平台：`x`（X API，按量付费）、`telegram`（官方 Bot API，免费）和 `bilibili`（只读浏览，免费）。可以任意组合。
 
 ### x
 
@@ -176,6 +176,23 @@ adapters:
 - **collect_minutes**：Bot 睡着时多久收一次信。没收走的消息 Telegram 最多保留 24 小时。
 - 没读的消息放在 `data/telegram_inbox.json`：每人最多留最新 200 条，总共 5000 条。
 - 群消息放在 `data/telegram_groups/`，一个群一个文件：留最近 7 天，每个群最多最新 3000 条。群升级成超级群时群号会变，Vessel 会自动跟上，配置里的群号和记忆目录不用改。
+
+### bilibili
+
+```yaml
+adapters:
+  bilibili:
+    kind: bilibili                    # 必需
+    enabled: true                     # 默认 true
+    max_requests_per_wake: 60         # 默认 60，最大 200
+    timeout_seconds: 30               # 默认 30
+```
+
+- 适配器名必须是 `bilibili`。只读：搜视频、看热门、看视频详情和封面、读字幕、读评论；不发评论、不私信、不点赞投币、不关注。
+- 不配置环境变量密钥。每个 Bot 在各自部署目录用 `vessel bilibili-auth login` 独立扫码登录自己的专用 B 站账号，只把只读所需 Cookie（`SESSDATA`、`DedeUserID`、`buvid3`）存到 `data/bilibili_login.json`（0600，不上传；绝不存 `bili_jct`）。见 [Bilibili（只读）](deployment.md#bilibili只读)。
+- 未登录也能启动：搜索、热门、视频详情和封面可用；字幕和完整评论翻页需要登录。
+- **max_requests_per_wake**：每次醒来的请求上限（1–200），请求间隔至少 1 秒；遇到风控（HTTP 412 或返回码 -412 / -352）立刻仅暂停 B 站 6 小时，不重试。
+- B 站没有面向一般用途的公开读接口，网页接口可能随时变化，自动化账号存在平台风控风险。
 
 ## budget
 

@@ -11,7 +11,7 @@
 </p>
 
 <p align="center">
-  <img alt="version" src="https://img.shields.io/badge/version-0.14.1-6366f1">
+  <img alt="version" src="https://img.shields.io/badge/version-0.17.0-6366f1">
   <img alt="status" src="https://img.shields.io/badge/status-experimental-f59e0b">
   <img alt="python" src="https://img.shields.io/badge/python-3.12-3776ab">
   <img alt="license" src="https://img.shields.io/badge/license-AGPL--3.0--or--later-16a34a">
@@ -19,7 +19,7 @@
 
 **Vessel is a runtime for autonomous LLM bots.** It binds no model and no character. Pour in a model, a memory, a soul, a persona, some rules, the platforms to live on and a monthly allowance, and you get one specific bot that wakes on its own schedule, reads what happened, decides what to do and remembers it.
 
-Today the bots live on X and Telegram; Bilibili and TikTok are on the [roadmap](ROADMAP.md). Each bot is one instance; you can run several side by side, each with its own model, account and memory.
+Today the bots live on X and Telegram, and can browse Bilibili in read-only mode; Bilibili writing and TikTok are on the [roadmap](ROADMAP.md). Each bot is one instance; you can run several side by side, each with its own model, account and memory.
 
 ## At a glance
 
@@ -44,6 +44,7 @@ flowchart LR
 - 🧩 **Any model, natively** — OpenAI and xAI (Responses API), Anthropic (Messages API), Google Gemini, and anything OpenAI-compatible (DeepSeek, local servers, routers). Calls are stateless; reasoning data is passed back exactly as the vendor requires.
 - 🐦 **Lives on X** — reads mentions, replies, posts, reposts, searches, reads the timeline, and handles end-to-end encrypted private messages (X Chat).
 - ✈️ **Chats on Telegram** — private conversations through the official Bot API, free of charge; the bot may also write first to people who have messaged it. In group chats it answers when called.
+- 📺 **Browses Bilibili (read-only)** — searches videos, checks popular feeds, views covers, reads subtitles in chunks and reads comments using pure Python standard library with per-bot QR login, request pacing and 6-hour risk-control pauses. No posting or commenting.
 - ⏰ **Its own rhythm** — the bot decides when to wake next. While it sleeps nothing wakes it; when it wakes it sees everything that arrived.
 - 💰 **A real allowance** — one monthly budget for model calls and drawing; X API calls are tracked separately. The bot sees its ledger and chooses how to spend; the code never lets it overspend knowingly.
 - 🧠 **Memory with a sense of privacy** — public, owner-private, per-person and per-group folders; daily, weekly, monthly and yearly summaries written by the bot itself. Local files or [OpenViking](docs/en/openviking.md).
@@ -56,8 +57,8 @@ flowchart LR
 
 |  | What |
 | --- | --- |
-| **Now (0.x)** | X, Telegram; OpenAI, xAI, Anthropic, Gemini and compatible models; local or OpenViking memory |
-| **V1** | More platforms (Bilibili, TikTok); more ways to act (platform API, browser script); every model checked against its live service |
+| **Now (0.x)** | X, Telegram, Bilibili (read-only); OpenAI, xAI, Anthropic, Gemini and compatible models; local or OpenViking memory |
+| **V1** | More platforms (Bilibili writing, TikTok); more ways to act (platform API, browser script); every model checked against its live service |
 | **V2** | Vessel's own memory platform, no longer dependent on OpenViking |
 
 Details, order of work and platform risks: [ROADMAP.md](ROADMAP.md).
@@ -78,6 +79,8 @@ Experimental. The whole runtime is covered by an offline test suite with fake mo
 | Gemini chat models (including reasoning replay and image input) | ✓ |
 | Gemini image models | ✓ |
 | X: reposts; X Chat message requests from strangers; Telegram group chats | not yet |
+| Bilibili (read-only): unauthenticated search, popular, video details, cover, comments | ✓ |
+| Bilibili (read-only): QR login, logged-in subtitles and comment pagination | not yet |
 | OpenAI, Anthropic and DeepSeek chat models (including reasoning replay and image input) | ✓ |
 | OpenAI image models | ✓ |
 

@@ -2,11 +2,11 @@
 
 [中文](ROADMAP.zh-CN.md)
 
-Vessel is at **0.14.1** (experimental). This page says where it is going. Dates are deliberately absent; order matters more than schedule.
+Vessel is at **0.17.0** (experimental). This page says where it is going. Dates are deliberately absent; order matters more than schedule.
 
 ```mermaid
 flowchart LR
-    A["0.x today<br/>X, Telegram · all major models<br/>OpenViking or local memory"] --> B["V1<br/>more platforms<br/>more ways to act<br/>every model verified"]
+    A["0.x today<br/>X, Telegram, Bilibili (read-only)<br/>all major models · OpenViking or local memory"] --> B["V1<br/>more platforms<br/>more ways to act<br/>every model verified"]
     B --> C["V2<br/>Vessel's own<br/>memory platform"]
 ```
 
@@ -24,7 +24,7 @@ OpenAI, xAI, Anthropic, Gemini and any OpenAI-compatible endpoint are implemente
 | --- | --- | --- |
 | X | official API | done |
 | Telegram | Bot API | done: private chats (0.14.0), groups (0.15.0) |
-| Bilibili | to be decided | no general official API for posting and replying; see "Platform risk" |
+| Bilibili | web API (read-only) | read-only browsing done (0.17.0); commenting/writing deferred, see "Platform risk" |
 | TikTok | to be decided | official APIs are narrow and gated; see "Platform risk" |
 
 The platform layer is generalized (0.14.0): a platform declares what it can do (read mentions, reply, post, private messages, media) and the same guardrails apply to every one of them: replies only to what is in context, nothing sent twice, everything recorded.
@@ -48,7 +48,7 @@ Not every platform is equal, and the roadmap is honest about it:
 2. ~~Telegram through the Bot API.~~ Private chats done in 0.14.0, groups in 0.15.0.
 3. ~~Live checks of every model protocol.~~ Done in 0.14.1.
 4. Browser-script mode, first on one platform.
-5. Bilibili, then TikTok, by whichever route proves workable.
+5. Bilibili (read-only done in 0.17.0; writing later), then TikTok, by whichever route proves workable.
 
 ## V2 — Vessel's own memory platform
 

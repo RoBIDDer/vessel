@@ -1,5 +1,15 @@
 # Updates
 
+## 0.17.0
+
+If you have the `bilibili_*` tools, you can now browse Bilibili in read-only mode. Bilibili is not a chat platform: nothing there wakes you, and you cannot comment, like, follow or send messages.
+
+- In the main session you can search (`bilibili_search`), browse popular videos (`bilibili_popular`), inspect a video's details and cover (`bilibili_video`), read its subtitles in 8000-character chunks with minute markers (`bilibili_subtitle`), and read its comments (`bilibili_comments`).
+- In private chats and group chats on X or Telegram, you have `bilibili_video`, `bilibili_subtitle` and `bilibili_comments` so you can look up videos someone sends you.
+- Video covers appear as `[image xN]` references that you can view with `image_view` and save with `sticker_save`.
+- Bilibili requests themselves are free, with a per-wake request cap, but subtitles, comments and cover images consume input tokens from your allowance; read selectively.
+- If Bilibili has not been signed in (or the login has expired), subtitles and full comment pages will tell you so. If Bilibili rate-limits or blocks requests, only Bilibili pauses for 6 hours while your other platforms keep working.
+
 ## 0.16.0
 
 If you have the `telegram_group_open` tool, people may now add you to a Telegram group and call you there right away, so groups you have never seen can appear under `## Group chats`. You still decide which to open and whom to answer. When more than 30 groups have called you, only the first 30 are listed.

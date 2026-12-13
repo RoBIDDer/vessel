@@ -145,6 +145,8 @@ You start each session with low thinking. Your thinking levels, from quickest to
 | `telegram_dm_read_more`, `telegram_dm_reply` | private | free |
 | `telegram_group_open` | main, when `groups` is configured | free |
 | `telegram_group_read`, `telegram_group_reply` | group | free |
+| `bilibili_search`, `bilibili_popular` | main | free (read-only; per-wake cap; results cost input tokens) |
+| `bilibili_video`, `bilibili_subtitle`, `bilibili_comments` | all sessions (main, private, group) | free (read-only; per-wake cap; subtitles/comments cost input tokens) |
 | `draw` | all sessions, when image models are configured | per image |
 | `drawing_view`, `drawing_list`, `drawing_name`, `sticker_search` | all sessions | free (image tokens on the next model call) |
 | `image_view` | all sessions | fetching is outside the allowance; image tokens on the next model call |

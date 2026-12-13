@@ -6,7 +6,7 @@ This page is written for an AI coding agent (Claude Code, Codex or similar) that
 
 1. **Secrets stay with the person.** Never ask them to paste an API key, token, client secret, PIN or X Chat key into the conversation, and never print one. Create `secrets.env` from `deploy/secrets.env.example` with empty values and ask the person to fill it in themselves. Do not read it back. Do not commit it.
 2. **Keep the deployment outside the repository**, in a private folder (`mybot/` with `compose.yaml`, `secrets.env`, `instance/`, `data/`). Never put real account IDs, domains or keys in files inside the checkout.
-3. **Some steps are the person's:** signing in to X as the bot account and approving access (`x-auth`), entering the X Chat PIN (`x-chat unlock`, which has limited attempts and must not be retried), and writing the bot's `soul.md`. Run the command, hand over the printed instruction, wait.
+3. **Some steps are the person's:** signing in to X as the bot account and approving access (`x-auth`), entering the X Chat PIN (`x-chat unlock`, which has limited attempts and must not be retried), scanning the Bilibili QR code for each bot's own dedicated account (`bilibili-auth login`), and writing the bot's `soul.md`. Run the command, hand over the printed instruction, wait.
 4. **Spend only when told.** `check` and a dry run make real, paid model calls. Say what they cost class-wise and get a yes first.
 5. **Do not start the real bot** (`docker compose up -d`) until the person says so after the dry run.
 6. **Do not weaken the guardrails.** Vessel has no content filter by design; the rules live in the soul and conduct files the person writes. Do not add filters or edit them on your own initiative.
@@ -18,7 +18,7 @@ Collect, in one message:
 
 - **Mode:** *local directory mode* (quickest, no extra server) or *OpenViking mode* (full features: conversation archive, state mirror, dreaming). For OpenViking mode they need a running [OpenViking](openviking.md) server and a user key whose root holds this bot only.
 - **Model:** vendor (`openai`, `xai`, `anthropic`, `gemini`, or any OpenAI-compatible endpoint), model name and token prices. The protocol is chosen from the vendor; see the configuration reference.
-- **Platform:** X, Telegram, or both (Bilibili and TikTok are on the [roadmap](../ROADMAP.md)). Telegram needs a bot the person makes with @BotFather; see [Telegram](en/deployment.md#telegram). X needs a developer app on the pay-per-use plan with OAuth 2.0, type "Web App / Automated App or Bot", callback `http://127.0.0.1:8765/callback`, and a bot account marked as automated.
+- **Platform:** X, Telegram, Bilibili (read-only), or any combination (Bilibili writing and TikTok are on the [roadmap](../ROADMAP.md)). Telegram needs a bot the person makes with @BotFather; see [Telegram](en/deployment.md#telegram). Bilibili needs one dedicated Bilibili account per bot (signed in by QR code via `bilibili-auth login`; no env secrets). X needs a developer app on the pay-per-use plan with OAuth 2.0, type "Web App / Automated App or Bot", callback `http://127.0.0.1:8765/callback`, and a bot account marked as automated.
 - **Monthly allowance** in USD, timezone, the owner's numeric user ID on each platform.
 - **Bot name** (used for the folder, compose project name and instance name).
 

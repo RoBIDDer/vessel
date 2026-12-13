@@ -145,6 +145,8 @@ You start each session with low thinking. Your thinking levels, from quickest to
 | `telegram_dm_read_more`、`telegram_dm_reply` | 私聊 | 免费 |
 | `telegram_group_open` | 主会话（配置了 `groups` 时） | 免费 |
 | `telegram_group_read`、`telegram_group_reply` | 群 | 免费 |
+| `bilibili_search`、`bilibili_popular` | 主会话 | 免费（只读；每次醒来有请求上限；返回内容计输入 token） |
+| `bilibili_video`、`bilibili_subtitle`、`bilibili_comments` | 所有会话（主会话、私聊、群） | 免费（只读；每次醒来有请求上限；字幕和评论计输入 token） |
 | `draw` | 所有会话（配置了画图模型时） | 按张 |
 | `drawing_view`、`drawing_list`、`drawing_name`、`sticker_search` | 所有会话 | 免费（下次模型调用计图片 token） |
 | `image_view` | 所有会话 | 取图不占零花钱；下次模型调用计图片 token |
