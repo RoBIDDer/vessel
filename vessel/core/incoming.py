@@ -31,6 +31,8 @@ class IncomingImages:
             identity = ("x_post", source["post_id"], source["media_key"])
         elif source["kind"] == "x_chat":
             identity = ("x_chat", source["conversation_id"], source["event_id"], source["media_hash_key"])
+        elif source["kind"] == "telegram_photo":
+            identity = ("telegram_photo", source["conversation_id"], source["event_id"], source["file_id"])
         else:
             raise ValueError("Unsupported image source")
         if identity not in self.identities:
@@ -48,6 +50,8 @@ class IncomingImages:
             for source in raw.get("media", []):
                 if source["kind"] == "x_chat":
                     source = {**source, "encoded_event": raw.get("encoded_event", ""), "author_id": event["author_id"]}
+                elif source["kind"] == "telegram_photo":
+                    source = {**source, "author_id": event["author_id"]}
                 refs.append(self.register(source))
             raw["image_refs"] = refs
         for event in prepared:

@@ -78,7 +78,7 @@ def test_invalid_estimates(tmp_path: Path, value: float) -> None:
 
 
 def test_global_target_and_permanent_stops(tmp_path: Path) -> None:
-    backoff = Backoff(StateStore(tmp_path), BackoffConfig())
+    backoff = Backoff(StateStore(tmp_path), BackoffConfig(), ["x"])
     until = NOW + timedelta(minutes=5)
     backoff.apply(BackoffSignal("target_stop", "post1", until), "x", NOW)
     assert backoff.stopped("x", "post1", NOW)
@@ -92,7 +92,7 @@ def test_global_target_and_permanent_stops(tmp_path: Path) -> None:
 
 
 def test_unknown_error_window_and_configurable_pause(tmp_path: Path) -> None:
-    backoff = Backoff(StateStore(tmp_path), BackoffConfig(unknown_window_minutes=10, unknown_pause_minutes=7))
+    backoff = Backoff(StateStore(tmp_path), BackoffConfig(unknown_window_minutes=10, unknown_pause_minutes=7), ["x"])
     backoff.apply(BackoffSignal("unknown"), "x", NOW)
     assert not backoff.paused(NOW)
     later = NOW + timedelta(minutes=11)

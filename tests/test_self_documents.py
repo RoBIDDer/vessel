@@ -316,7 +316,7 @@ def test_session_instructions_cover_mechanisms_without_changing_data(config: Ins
     assert ("owner private conversation" in text) == scope.is_owner
     assert all(value not in text for value in ("1000001", "1000002", "c1", NOW.isoformat(), "$5", "5.00", "Asia/Shanghai"))
     changed_scope = Scope(scope.kind, "y", "another-conversation", "1000009", scope.is_owner)
-    assert system_prompt({}, changed_scope, selected) == text
+    assert system_prompt({}, changed_scope, selected).replace("y_dm_read_more", "x_dm_read_more") == text
     unnamed = system_prompt({}, scope, config)
     assert "Code marks the owner's messages with (owner)." in unnamed
     assert "Your owner is" not in unnamed
@@ -373,7 +373,7 @@ def test_fixed_recipient_and_public_context_target_guarantees(runtime: RuntimeFa
     assert call.arguments == {"text": "reply", "recipient_id": "1000002", "conversation_id": "c1"}
     assert scope.user_id == "1000002"
     dm_tool = next(tool for tool in run.provider.calls[2][1] if tool.name == "x_dm_reply")
-    assert set(dm_tool.parameters["properties"]) == {"text"}
+    assert set(dm_tool.parameters["properties"]) == {"text", "images"}
     assert "Target is not present" in run.provider.calls[1][0][-1]["content"]
 
 

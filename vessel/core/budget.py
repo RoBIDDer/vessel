@@ -188,5 +188,5 @@ def render_budget(view: Json) -> str:
             f"Spent: {' · '.join(categories) or 'none'}\n"
             f"Today: {format_money(view['today'])} spent · {view['days_left']} days left including today "
             f"→ about {format_money(view['per_day'])} per day\n"
-            "The allowance covers only model calls (conversation and thinking) and drawing; actions on X cost you nothing.")
+            "The allowance covers only model calls (conversation and thinking) and drawing; actions on platforms cost you nothing.")
 

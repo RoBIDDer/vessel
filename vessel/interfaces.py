@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from datetime import datetime
-from typing import TYPE_CHECKING, Protocol
+from typing import TYPE_CHECKING, Callable, Protocol
 
 if TYPE_CHECKING:
     from vessel.adapters.x.chat_crypto import DecryptResult
@@ -82,6 +82,40 @@ class ConversationDone(Protocol):
     """Optional adapter hook for a normally completed private session."""
 
     def conversation_done(self, scope: Scope) -> None: ...
+
+
+class AdapterLabels(Protocol):
+    """Optional human-facing labels; fall back to name and an empty hint."""
+    label: str
+    private_hint: str
+
+
+class ActionValidation(Protocol):
+    """Optional preflight before reservations and outbound attempts."""
+
+    def validate(self, call: ToolCall) -> str | None: ...
+
+
+class AttemptDetails(Protocol):
+    """Optional recovery fields, recursively merged into the current attempt.
+
+    Called at media checkpoints and after execute, including on failure.
+    """
+
+    def attempt_details(self, call: ToolCall, scope: Scope) -> Json: ...
+
+
+class AdapterMedia(Protocol):
+    """Optional drawing access and durable upload checkpoints."""
+    media_source: Callable[[str], tuple[bytes, str]] | None
+    media_checkpoint: Callable[[], None] | None
+
+
+class SleepingCollector(Protocol):
+    """Optional inbox collection independent of wakes, allowance and pauses."""
+    collect_minutes: float
+
+    def collect(self, now: datetime) -> None: ...
 
 
 class PrivateListing(Protocol):

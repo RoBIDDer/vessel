@@ -74,8 +74,17 @@ class FakeAdapter:
                  read_price: float = 0, poll_price: float = 0,
                  signal: BackoffSignal | None = None,
                  streams: tuple[str, ...] = ("mentions", "dms"),
-                 reconciliations: list[ReconcileResult | Exception] | None = None) -> None:
+                 reconciliations: list[ReconcileResult | Exception] | None = None,
+                 label: str | None = None, private_hint: str | None = None,
+                 listing: list[Json] | None = None,
+                 validation: Callable[[ToolCall], str | None] | None = None,
+                 details: Callable[[ToolCall, Scope], Json] | None = None,
+                 collector: Callable[[datetime], None] | None = None,
+                 collect_minutes: float = 10) -> None:
         self.name = name
+        self.label = label if label is not None else ("X" if name == "x" else name)
+        self.private_hint = private_hint if private_hint is not None else (
+            "X does not provide message counts, so you can read a few first." if name == "x" else "")
         self.streams = streams
         self.polls = deque(polls or [])
         self.results = deque(results or [])
@@ -88,6 +97,34 @@ class FakeAdapter:
         self.data: Json = {}
         self.reconciliations = deque(reconciliations or [])
         self.reconciled: list[tuple[Json, datetime]] = []
+        self.listing = deepcopy(listing)
+        self.validation = validation
+        self.collect_minutes = collect_minutes
+        self.collected: list[datetime] = []
+        if listing is not None:
+            def private_listing() -> list[Json]:
+                assert self.listing is not None
+                return deepcopy(self.listing)
+            self.private_listing = private_listing
+        if details is not None:
+            self.attempt_details = details
+        if collector is not None:
+            def collect(now: datetime) -> None:
+                self.collected.append(now)
+                collector(now)
+            self.collect = collect
+
+    def validate(self, call: ToolCall) -> str | None:
+        if self.validation is not None:
+            return self.validation(call)
+        if call.name == f"{self.name}_dm_open":
+            note = call.arguments.get("note", "")
+            if not isinstance(note, str) or len(note) > 500:
+                return "Invalid conversation note (maximum 500 characters)"
+        text = call.arguments.get("text", "")
+        if call.name == "x_dm_reply" and isinstance(text, str) and len(text.encode("utf-8")) > 11000:
+            return "X Chat text is too long (maximum 11000 UTF-8 bytes)"
+        return None
 
     def poll(self, state: Json) -> PollResult:
         self.polled.append(deepcopy(state))
@@ -97,16 +134,27 @@ class FakeAdapter:
         return result
 
     def public_tools(self) -> list[ToolSpec]:
-        text = {"type": "object", "properties": {"text": {"type": "string"}}, "required": ["text"], "additionalProperties": False}
+        images = {"type": "array", "items": {"type": "string"}}
+        text = {"type": "object", "properties": {"text": {"type": "string"}, "images": images}, "required": ["text"], "additionalProperties": False}
         targeted = {"type": "object", "properties": {"text": {"type": "string"}, "target_id": {"type": "string"}}, "required": ["target_id"], "additionalProperties": False}
+        reply_parameters = {**targeted, "properties": {**targeted["properties"], "images": images}}
         return [ToolSpec(f"{self.name}_post", "Publish a post", text, writes=True, price_usd=self.write_price),
-                *[ToolSpec(f"{self.name}_{action}", "Act on a known target", targeted, writes=True, target_arg="target_id", price_usd=self.write_price)
+                *[ToolSpec(f"{self.name}_{action}", "Act on a known target", reply_parameters if action == "reply" else targeted,
+                           writes=True, target_arg="target_id", price_usd=self.write_price)
                   for action in ("reply", "repost", "quote")],
-                ToolSpec(f"{self.name}_timeline", "Read the timeline", price_usd=self.read_price)]
+                ToolSpec(f"{self.name}_timeline", "Read the timeline", price_usd=self.read_price),
+                *([ToolSpec(f"{self.name}_dm_open", "Open a private conversation", {
+                    "type": "object", "properties": {"conversation": {"type": "string"},
+                    "count": {"type": "integer"}, "note": {"type": "string", "maxLength": 500}},
+                    "required": ["conversation"], "additionalProperties": False})] if self.listing is not None else [])]
 
     def conversation_tools(self) -> list[ToolSpec]:
         return [ToolSpec(f"{self.name}_dm_reply", "Reply in this conversation",
-                         {"type": "object", "properties": {"text": {"type": "string"}}, "required": ["text"], "additionalProperties": False}, writes=True, price_usd=self.write_price)]
+                         {"type": "object", "properties": {"text": {"type": "string"},
+                          "images": {"type": "array", "items": {"type": "string"}}}, "required": ["text"], "additionalProperties": False}, writes=True, price_usd=self.write_price),
+                *([ToolSpec(f"{self.name}_dm_read_more", "Read earlier unread messages", {
+                    "type": "object", "properties": {"count": {"type": "integer"}},
+                    "additionalProperties": False})] if self.listing is not None else [])]
 
     def execute(self, call: ToolCall, scope: Scope, *, max_cost: float = float("inf")) -> ToolResult:
         self.executed.append((deepcopy(call), deepcopy(scope)))

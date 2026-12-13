@@ -401,10 +401,11 @@ def run_loop(engine: Heartbeat, *, once: bool = False, clock: Callable[[], datet
     engine.lifecycle.start(now)
     engine.synchronize(now)
     wake = planned_wake(engine.store.data, now, engine.config.heartbeat, startup=True,
-                        exhausted=engine.budget.remaining(now) <= 0)
+                        exhausted=engine.budget.remaining(now) <= 0, platforms=list(engine.adapters))
     try:
         while not should_stop() and not engine.taken_over:
             now = clock()
+            engine.collect(now)
             if now < wake.at:
                 sleep(min(60, (wake.at - now).total_seconds()))
                 continue
@@ -415,7 +416,7 @@ def run_loop(engine: Heartbeat, *, once: bool = False, clock: Callable[[], datet
             hb = engine.config.heartbeat
             wake = planned_wake(engine.store.data, now, hb,
                                 jitter_factor=jitter(1 - hb.jitter, 1 + hb.jitter),
-                                exhausted=engine.budget.remaining(now) <= 0)
+                                exhausted=engine.budget.remaining(now) <= 0, platforms=list(engine.adapters))
         return 0
     finally:
         if should_stop() and not engine.taken_over:

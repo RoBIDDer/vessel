@@ -17,7 +17,7 @@ from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 from vessel.adapters.x.auth import XAuth, utcnow
 from vessel.adapters.x.client import XClient, XError
-from vessel.adapters.x.chat import KEY_RETRY_EVENTS, XChat, api_conversation, dimensions
+from vessel.adapters.x.chat import KEY_RETRY_EVENTS, XChat, api_conversation, dimensions, pending_key
 from vessel.adapters.x.chat_crypto import XdkChatCrypto
 from vessel.interfaces import ChatCrypto
 from vessel.adapters.x.prices import prices
@@ -94,6 +94,8 @@ def _normalized_text(text: str) -> str:
 
 class XAdapter:
     name = "x"
+    label = "X"
+    private_hint = "X does not provide message counts, so you can read a few first."
     streams = ("mentions", "dms")
 
     def __init__(self, settings: Json, data_dir: Path, client_id: str, client_secret: str,
@@ -114,6 +116,22 @@ class XAdapter:
         self.chat = XChat(self, chat_crypto if chat_crypto is not None else XdkChatCrypto()) if settings.get("chat_keys_env") else None
         if self.chat is None:
             log.info("action=x_chat_disabled reason=no_keys")
+
+    def validate(self, call: ToolCall) -> str | None:
+        text = call.arguments.get("text", "")
+        if call.name == "x_dm_reply" and isinstance(text, str) and len(text.encode("utf-8")) > 11000:
+            return "X Chat text is too long (maximum 11000 UTF-8 bytes)"
+        return None
+
+    def attempt_details(self, call: ToolCall, scope: Scope) -> Json:
+        if call.name == "x_dm_reply":
+            identity = pending_key(scope.conversation_id, call.arguments.get("text", ""), call.arguments.get("images", []))
+            pending = self.data.get("chat", {}).get("pending", {}).get(identity)
+            return {"record": {"payload": {"chat": deepcopy(pending)}}} if pending is not None else {}
+        if call.name in {"x_post", "x_reply"} and call.arguments.get("images"):
+            return {"media": {identity: deepcopy(self.data.get("media", {}).get(identity + ":tweet_image"))
+                              for identity in call.arguments["images"]}}
+        return {}
 
     def public_tools(self) -> list[ToolSpec]:
         text = {"type": "string"}

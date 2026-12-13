@@ -70,12 +70,20 @@ class ToolCall:
 
 
 @dataclass(frozen=True)
+class OpenedConversation:
+    conversation_id: str
+    user_id: str
+    note: str | None = None
+
+
+@dataclass(frozen=True)
 class ToolResult:
     data: Any = None
     error: bool = False
     cost_usd: float | None = None
     target_ids: tuple[str, ...] = ()
     events: tuple[InboundEvent, ...] = ()
+    opened: tuple[OpenedConversation, ...] = ()
 
 
 @dataclass(frozen=True)

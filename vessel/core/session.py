@@ -29,7 +29,7 @@ from vessel.core.state import StateStore
 from vessel.interfaces import Adapter, EventIngestor, Guard, ImageProvider, Provider
 from vessel.ledger import Ledger
 from vessel.memory.cache import CachedMemory
-from vessel.types import BackoffSignal, ImageData, ImageError, InboundEvent, Json, MemoryUnavailable, ProviderError, Scope, SessionRecord, ToolCall, ToolResult, ToolSpec
+from vessel.types import BackoffSignal, ImageData, ImageError, InboundEvent, Json, MemoryUnavailable, OpenedConversation, ProviderError, Scope, SessionRecord, ToolCall, ToolResult, ToolSpec
 
 log = logging.getLogger(__name__)
 
@@ -37,6 +37,14 @@ log = logging.getLogger(__name__)
 def _spec(name: str, description: str, properties: Json, required: list[str]) -> ToolSpec:
     return ToolSpec(name, description, {"type": "object", "properties": properties,
                                       "required": required, "additionalProperties": False})
+
+
+def _merge_details(attempt: Json, details: Json) -> None:
+    for key, value in details.items():
+        if isinstance(value, dict) and isinstance(attempt.get(key), dict):
+            _merge_details(attempt[key], value)
+        else:
+            attempt[key] = deepcopy(value)
 
 
 def _log_tool_result(call: ToolCall, scope: Scope, result: ToolResult) -> None:
@@ -148,6 +156,7 @@ class SessionRunner:
         self._incoming_prepared = False
         self.ingest: EventIngestor | None = None
         self.additional_events: list[Json] = []
+        self.opened: dict[tuple[str, str], OpenedConversation] = {}
 
     def prepare_events(self, events: list[Json], *, append: bool = False) -> list[Json]:
         if not append:
@@ -274,6 +283,10 @@ class SessionRunner:
         fetch = getattr(adapter, "fetch_image", None)
         if fetch is None:
             return ToolResult("Image viewing is unavailable", error=True)
+        if (call.name != "sticker_save" or source["kind"] == "x_post") and self.backoff.platform_paused(adapter.name, now):
+            label = getattr(adapter, "label", adapter.name)
+            until = self.backoff.platform_until(adapter.name, self.config.zone)
+            return ToolResult(f"{label} is paused until {until}", error=True)
         if call.name == "sticker_save":
             if incoming.viewed is None:
                 return ToolResult("View this image successfully with image_view before saving it", error=True)
@@ -389,7 +402,7 @@ class SessionRunner:
             self.budget.settle(token, error.cost_usd if error.cost_usd is not None else 0, now)
             if error.kind in {"rate_limited", "auth"}:
                 until = error.until if error.kind == "rate_limited" else now + timedelta(hours=1)
-                self.backoff.apply(BackoffSignal("global_pause", until=until or now + timedelta(minutes=30)), "images", now)
+                self.backoff.apply(BackoffSignal("global_pause", until=until or now + timedelta(minutes=30)), "model", now)
             return ToolResult({"error": "rejected", "status": error.status, "vendor_says": error.says}, error=True)
         except Exception:
             self.budget.settle(token, 0, now)
@@ -459,13 +472,24 @@ class SessionRunner:
 
     def _platform(self, call: ToolCall, scope: Scope, adapter: Adapter, spec: ToolSpec,
                   event_keys: list[str], now: datetime, limits: Limits) -> ToolResult:
+        if self.backoff.paused(now):
+            limits.blocked = True
+            return ToolResult("Runtime is globally paused", error=True)
+        if self.backoff.platform_paused(adapter.name, now):
+            label = getattr(adapter, "label", adapter.name)
+            until = self.backoff.platform_until(adapter.name, self.config.zone)
+            return ToolResult(f"{label} is paused until {until}", error=True)
         if self.blocked_scope(scope):
             limits.blocked = True
             return ToolResult("Session has an outbound attempt requiring reconciliation", error=True)
         call = fixed_recipient(call, scope)
-        if call.name == "x_dm_reply" and isinstance(call.arguments.get("text", ""), str) and len(call.arguments.get("text", "").encode("utf-8")) > 11000:
-            return ToolResult("X Chat text is too long (maximum 11000 UTF-8 bytes)", error=True)
-        if call.name in {"x_post", "x_reply", "x_dm_reply"} and "images" in call.arguments:
+        adapter.data = self.store.data["adapter_data"].setdefault(adapter.name, {})
+        validate = getattr(adapter, "validate", None)
+        error = validate(call) if validate is not None else None
+        if error is not None:
+            return ToolResult(error, error=True)
+        image_action = spec.writes and "images" in spec.parameters.get("properties", {})
+        if image_action and "images" in call.arguments:
             images = call.arguments["images"]
             if not isinstance(images, list) or not all(isinstance(item, str) for item in images):
                 return ToolResult("Images must be a list of drawing IDs or names", error=True)
@@ -499,14 +523,11 @@ class SessionRunner:
             until = self.backoff.data["targets"][f"{adapter.name}:{target}"]
             ending = "permanently" if until is None else f"until {datetime.fromisoformat(until).astimezone(self.config.zone).isoformat()}"
             return ToolResult(f"Target is stopped {ending}", error=True)
-        if self.backoff.paused(now):
-            limits.blocked = True
-            return ToolResult("Runtime is globally paused", error=True)
         if spec.writes:
             text = call.arguments.get("text", "")
             if not isinstance(text, str):
                 return ToolResult("Action text must be a string", error=True)
-            if (call.name in {"x_post", "x_reply", "x_dm_reply"} and "images" in spec.parameters.get("properties", {}) and not text.strip()
+            if (image_action and not text.strip()
                     and not call.arguments.get("images")):
                 return ToolResult("Text is required without images", error=True)
             decision = check_chain(self.guards, text, call.name, adapter.name, target)
@@ -539,27 +560,21 @@ class SessionRunner:
         try:
             adapter.data = self.store.data["adapter_data"].setdefault(adapter.name, {})
             checkpoint = getattr(adapter, "media_checkpoint", None)
+            details = getattr(adapter, "attempt_details", None)
+
+            def save_attempt() -> None:
+                if attempt is not None and details is not None:
+                    _merge_details(attempt, details(call, scope))
+                self.store.save()
+
             if hasattr(adapter, "media_checkpoint"):
-                adapter.media_checkpoint = self.store.save
-            if attempt is not None and call.name == "x_dm_reply" and hasattr(adapter, "media_checkpoint"):
-                def save_chat_attempt() -> None:
-                    # This uses the same stable input as the adapter's pending key.
-                    value = [scope.conversation_id, call.arguments.get("text", ""), call.arguments.get("images", [])]
-                    identity = hashlib.sha256(json.dumps(value, ensure_ascii=False, separators=(",", ":")).encode("utf-8")).hexdigest()
-                    pending = adapter.data.get("chat", {}).get("pending", {}).get(identity)
-                    if pending is not None:
-                        attempt["record"]["payload"]["chat"] = deepcopy(pending)
-                    self.store.save()
-                adapter.media_checkpoint = save_chat_attempt
+                adapter.media_checkpoint = save_attempt
             try:
                 result = adapter.execute(call, scope, max_cost=math.inf)
             finally:
                 if hasattr(adapter, "media_checkpoint"):
                     adapter.media_checkpoint = checkpoint
-                if attempt is not None and call.arguments.get("images") and call.name != "x_dm_reply":
-                    attempt["media"] = {identity: adapter.data.get("media", {}).get(identity + ":tweet_image")
-                                        for identity in call.arguments["images"]}
-                self.store.save()
+                save_attempt()
         except Exception as exc:
             unclaimed = getattr(adapter, "unclaimed_events", None)
             partial = unclaimed() if unclaimed is not None else ()
@@ -567,7 +582,8 @@ class SessionRunner:
                 self._receive(adapter, partial, scope, now)
             signal = adapter.classify_error(exc)
             self.backoff.apply(signal, adapter.name, now)
-            action = self.backoff.action(signal, adapter.name, now, self.config.zone)
+            action = self.backoff.action(signal, adapter.name, now, self.config.zone,
+                                         label=getattr(adapter, "label", adapter.name))
             if signal.kind != "none":
                 self.backoff.notice(signal, adapter.name, scope.key, now, action)
             outcome = signal.outcome or ("unknown" if signal.kind == "unknown" else "not_sent")
@@ -577,7 +593,7 @@ class SessionRunner:
             data = {"error": "result_unknown" if unknown else ("rejected" if spec.writes else "failed"),
                     "status": signal.status,
                     "platform_says": platform_quoted(adapter.name, now.astimezone(self.config.zone).isoformat(), signal.status, signal.says),
-                    "action_taken": ("this action will be checked against X before anything else is sent in this conversation"
+                    "action_taken": (f"this action will be checked against {getattr(adapter, 'label', adapter.name)} before anything else is sent in this conversation"
                                      if unknown else action)}
             if partial:
                 data["read"] = len(partial)
@@ -621,6 +637,12 @@ class SessionRunner:
                 events = self.prepare_events(self.additional_events[-len(result.events):], append=True)
                 result = replace(result, data={**(result.data if isinstance(result.data, dict) else {}),
                     "messages": "\n\n".join(message_body(event, self.config) for event in events)})
+        if scope.kind == "main":
+            for opened in result.opened:
+                key = (adapter.name, opened.conversation_id)
+                previous = self.opened.get(key)
+                note = opened.note or (previous.note if previous else None)
+                self.opened[key] = replace(opened, note=note)
         if not result.error:
             scope.targets.update((adapter.name, identity) for identity in result.target_ids)
             if spec.writes:
@@ -661,7 +683,8 @@ class SessionRunner:
                 self.store.save()
                 stamp = datetime.fromisoformat(attempt["record"]["ts"])
                 adapter = self.adapters.get(attempt["platform"])
-                if adapter is not None and now - stamp >= timedelta(minutes=2) and not self.backoff.paused(now):
+                if (adapter is not None and now - stamp >= timedelta(minutes=2) and not self.backoff.paused(now)
+                        and not self.backoff.platform_paused(adapter.name, now)):
                     call = ToolCall("reconcile", f"{adapter.name}_reconcile")
                     token = self.budget.reserve(call.name, adapter.price(call), now)
                     if token is not None:
@@ -680,7 +703,7 @@ class SessionRunner:
                                     attempt["result_error"] = False
                                 else:
                                     payload.update({"error": True, "delivered": False, "status": None,
-                                        "platform_says": "not found on X during reconciliation", "action_taken": "none"})
+                                        "platform_says": f"not found on {getattr(adapter, 'label', adapter.name)} during reconciliation", "action_taken": "none"})
                                     attempt["result_error"] = True
                                     attempt["cache_result"] = False
                                 self.store.save()
@@ -702,12 +725,14 @@ class SessionRunner:
             try:
                 hook(scope)
             except Exception:
-                log.info("action=x_chat_mark_read_failed")
+                log.info("action=conversation_done_failed")
 
     def run(self, scope: Scope, system: str, user: str, event_keys: list[str], now: datetime,
             limits: Limits, reminders: list[dict[str, str]]) -> SessionResult:
         self.recorded = []
         self.additional_events = []
+        if scope.kind == "main":
+            self.opened = {}
         if not self._incoming_prepared:
             self.incoming = IncomingImages()
         self._incoming_prepared = False

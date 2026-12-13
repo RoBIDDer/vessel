@@ -9,6 +9,7 @@ import logging
 from zoneinfo import ZoneInfo
 
 from vessel.config import HeartbeatConfig
+from vessel.core.backoff import pause_until
 from vessel.core.state import StateStore
 from vessel.types import Json, ToolSpec, aware
 
@@ -57,7 +58,8 @@ def set_plan(store: StateStore, args: Json, now: datetime, maximum: int,
 
 
 def planned_wake(state: Json, now: datetime, config: HeartbeatConfig, *,
-                 startup: bool = False, jitter_factor: float = 1, exhausted: bool = False) -> Wake:
+                 startup: bool = False, jitter_factor: float = 1, exhausted: bool = False,
+                 platforms: list[str] | None = None) -> Wake:
     aware(now)
     plan = state.get("schedule")
     if plan and not exhausted and (not startup or aware(datetime.fromisoformat(plan["at"])) > now):
@@ -68,10 +70,11 @@ def planned_wake(state: Json, now: datetime, config: HeartbeatConfig, *,
         wake = Wake(now, "startup", deepcopy(plan))
     else:
         wake = Wake(now + timedelta(minutes=config.minutes * jitter_factor), "default")
-    until = state.get("backoff", {}).get("until")
-    if until and not exhausted:
-        pause = aware(datetime.fromisoformat(until))
-        if pause > now and pause >= wake.at:
+    backoff = state.get("backoff", {})
+    enabled = list(backoff.get("platforms", {})) if platforms is None else platforms
+    pause = pause_until(backoff, enabled, now)
+    if pause and not exhausted:
+        if pause >= wake.at:
             wake = Wake(pause, "pause_ended", wake.plan)
     return wake
 

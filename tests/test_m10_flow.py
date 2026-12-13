@@ -147,7 +147,8 @@ def test_listing_orders_owner_then_latest_and_formats_instance_timezone(runtime:
     listing = run.engine._private_listing()
     assert [item["participant"] for item in listing] == ["1000001", "1000004", "1000005"]
     from vessel.core.prompt import user_prompt
-    text = user_prompt(Scope("main"), NOW, run.config.zone, run.engine.budget.view(NOW), {}, [], [], listing, [], [], config=run.config)
+    text = user_prompt(Scope("main"), NOW, run.config.zone, run.engine.budget.view(NOW), {}, [], [], listing, [], [], config=run.config,
+                       private_adapters=[x])
     assert "new activity since " + NOW.astimezone(run.config.zone).isoformat() in text
     assert " · unread" in text and "X does not provide message counts" in text
 

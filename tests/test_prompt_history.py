@@ -23,7 +23,7 @@ def test_system_order_optional_sections_and_stability(runtime: RuntimeFactory, c
         assert positions == sorted(positions)
         assert "100000" not in text and "c1" not in text
         changed = Scope(scope.kind, "y", "different", "1000009", scope.is_owner)
-        assert system_prompt(docs, changed, config) == text
+        assert system_prompt(docs, changed, config) == text.replace("x_dm_read_more", "y_dm_read_more")
         assert "Code does not block reading or writing these folders in any session" in text
     assert system_prompt({"soul": "", "conduct": " "}, Scope("main"), config).startswith("## This session")
     run = runtime()

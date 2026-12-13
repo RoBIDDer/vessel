@@ -143,7 +143,7 @@ class DrawingStore:
         return self._add(data, mime, meta, "d")
 
     def collect(self, data: bytes, mime: str, source: Json) -> Json:
-        if source.get("kind") not in {"x_post", "x_chat"}:
+        if source.get("kind") not in {"x_post", "x_chat", "telegram_photo"}:
             raise ValueError("Invalid collected image source")
         return self._add(data, mime, {"source": source}, "c")
 
@@ -221,7 +221,8 @@ class DrawingStore:
         elif source["kind"] == "x_post":
             origin = f"saved from https://x.com/i/status/{source['post_id']}, {day}."
         else:
-            origin = f"saved from a private message from x:{source['author_id']}, {day}."
+            platform = "telegram" if source["kind"] == "telegram_photo" else "x"
+            origin = f"saved from a private message from {platform}:{source['author_id']}, {day}."
         lines = [f"# {item['name']} ({identity})", f"Shows: {card['shows']}",
                  f"Use when: {card['use_when']}", f"Source: {origin}", "Notes:"]
         lines.extend(f"- {note['date']}: {note['text']}" for note in card.get("notes", [])[-5:])

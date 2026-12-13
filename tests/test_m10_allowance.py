@@ -35,9 +35,9 @@ from vessel.types import ChatResult, Json, ReconcileResult, Scope, ToolCall, Too
 PLATFORM_POOLS = ("x_poll", "x_post", "x_read_timeline", "x_dm_open", "x_dm_reply",
                   "x_dm_read_more", "image_view", "x_reconcile", "future_platform")
 ALLOWANCE_NOTE = ("The allowance covers only model calls (conversation and thinking) and drawing; "
-                  "actions on X cost you nothing.")
+                  "actions on platforms cost you nothing.")
 SYSTEM_NOTE = ("The budget covers only model calls (conversation and thinking) and drawing; "
-               "actions on X cost you nothing. When it runs out the whole heartbeat stops; "
+               "actions on platforms cost you nothing. When it runs out the whole heartbeat stops; "
                "it resumes on the first day of next month.")
 
 

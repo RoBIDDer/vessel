@@ -11,7 +11,6 @@ from pathlib import Path
 from typing import Callable
 
 from vessel.config import InstanceConfig
-from vessel.adapters.x.adapter import XAdapter
 from vessel.core.backoff import Backoff
 from vessel.core.budget import Budget
 from vessel.core.dream import Dreamer, DreamMaterial, should_dream
@@ -68,7 +67,8 @@ class Heartbeat:
         self.memory.dry_run_log = store.dry_run_log
         self.ledger = ledger
         self.budget = Budget(store, config.usd_per_month, config.zone)
-        self.backoff = Backoff(store, config.backoff)
+        self.backoff = Backoff(store, config.backoff, list(self.adapters))
+        self.last_collected: dict[str, datetime] = {}
         self.image_client = (capture.client if capture else
                              memory.backend if isinstance(memory.backend, OpenVikingClient) else None)
         self.drawings = DrawingStore(store.path.parent,
@@ -84,8 +84,9 @@ class Heartbeat:
         selected_images = image_providers if image_providers is not None else {
             name: build_image_provider(name, settings) for name, settings in config.images.get("models", {}).items()}
         for adapter in self.adapters.values():
-            if isinstance(adapter, XAdapter):
+            if hasattr(adapter, "media_source"):
                 adapter.media_source = self.drawings.image
+            if hasattr(adapter, "media_checkpoint"):
                 adapter.media_checkpoint = store.save
         self.sessions = SessionRunner(config, store, provider, self.adapters, memory, ledger,
                                       self.budget, self.backoff, guards, drawings=self.drawings,
@@ -161,6 +162,8 @@ class Heartbeat:
     def _poll(self, now: datetime, limits: Limits) -> bool:
         self._prune_seen(now)
         for name, adapter in self.adapters.items():
+            if self.backoff.platform_paused(name, now):
+                continue
             adapter.data = self.store.data["adapter_data"].setdefault(name, {})
             unclaimed = getattr(adapter, "unclaimed_events", None)
             if unclaimed is not None:
@@ -186,7 +189,8 @@ class Heartbeat:
                 self.budget.settle(token, getattr(exc, "cost_usd", None), now)
                 signal = adapter.classify_error(exc)
                 self.backoff.apply(signal, name, now)
-                self.backoff.notice(signal, name, "poll", now, self.backoff.action(signal, name, now, self.config.zone))
+                self.backoff.notice(signal, name, "poll", now, self.backoff.action(
+                    signal, name, now, self.config.zone, label=getattr(adapter, "label", name)))
                 log.info("action=poll_failed")
                 continue
             finally:
@@ -200,6 +204,27 @@ class Heartbeat:
                 self.store.data["cursors"][name] = result.cursor
             self.store.save()
         return True
+
+    def collect(self, now: datetime) -> None:
+        """Collect sleeping inboxes without waking or applying backoff."""
+        aware(now)
+        if self.store.dry_run:
+            return
+        for name, adapter in self.adapters.items():
+            hook = getattr(adapter, "collect", None)
+            if hook is None:
+                continue
+            previous = self.last_collected.setdefault(name, now)
+            minutes = getattr(adapter, "collect_minutes", 10)
+            if (now - previous).total_seconds() < minutes * 60:
+                continue
+            self.last_collected[name] = now
+            adapter.data = self.store.data["adapter_data"].setdefault(name, {})
+            try:
+                hook(now)
+                self.store.save()
+            except Exception:
+                log.info("action=collect_failed platform=%s", name)
 
     def _ingest(self, events: tuple[InboundEvent, ...], now: datetime, limits: Limits, *, enqueue: bool = True) -> None:
         pending_keys = {event_key(event) for event in self.store.data["pending"]}
@@ -350,7 +375,7 @@ class Heartbeat:
                                        or message["role"] == "user" and isinstance(message.get("content"), list)])
         if scope.kind == "dm":
             personal = [event_message(event, "dm") for event in events if not event.get("is_group")]
-            return [SessionRecord("dm", [*personal, *assistants], scope.platform, scope.user_id)] if personal else []
+            return [SessionRecord("dm", [*personal, *assistants], scope.platform, scope.user_id)] if personal or assistants else []
         records = [SessionRecord("main", [*capture_messages([{"role": "user", "content": user}]), *assistants])]
         people: dict[tuple[str, str], list[Json]] = {}
         for event in events:
@@ -401,7 +426,7 @@ class Heartbeat:
         targets.update((event["platform"], context["id"]) for event in mentions
                        for context in event.get("raw", {}).get("context", []) if context.get("id"))
         main_scope = Scope("main", targets=targets)
-        schedule = [(main_scope, mentions)]
+        schedule: list[tuple[Scope, list[Json], str | None]] = [(main_scope, mentions, None)]
         reminders = pending_due(self.store, now, self.config.zone, hb.settlement_time)
         reports = list(self.store.data["conversation_reports"])
 
@@ -409,19 +434,23 @@ class Heartbeat:
             self._ingest(events, at, limits, enqueue=enqueue)
 
         self.sessions.ingest = ingest
-        for scope, events in schedule:
+        for scope, events, note in schedule:
             if self.should_stop() or self.taken_over:
                 limits.blocked = True
                 break
             if limits.reached or self.backoff.paused(now) or self.budget.exhausted(now):
                 break
+            if scope.kind == "dm" and self.backoff.platform_paused(scope.platform, now):
+                continue
             prompt_config = self.config if self.dreamer else replace(self.config, dream=replace(self.config.dream, enabled=False))
             system = system_prompt(self.documents, scope, prompt_config, self._self_documents())
             conversations = self._private_listing()
             prompt_args = (scope, now, self.config.zone, self.budget.view(now), self._summaries(scope, now),
                            recent_history(self.ledger, self.memory, scope, events, now, self.config), events,
                            conversations, reports, reminders, self.store.data["platform_notices"])
-            prompt_options = {"config": self.config, "wake": wake_text(wake, self.config.zone), "back_online": back_online}
+            prompt_options = {"config": self.config, "wake": wake_text(wake, self.config.zone), "back_online": back_online,
+                              "note": note, "private_adapters": [adapter for adapter in self.adapters.values()
+                                                                 if adapter.conversation_tools()]}
             if self.intuition:
                 try:
                     prompt_options["intuition"] = self.intuition.render(scope, events)
@@ -467,11 +496,16 @@ class Heartbeat:
                         f"Conversation {scope.platform}:{scope.conversation_id}: processed, sent {outcome.sent} messages")
                     self.store.save()
             if scope.kind == "main":
-                groups: dict[tuple[str, str, str], list[Json]] = {}
+                groups: dict[tuple[str, str], tuple[str, list[Json]]] = {}
                 for event in self.store.data["pending"]:
                     if event["kind"] == "dm":
-                        groups.setdefault((event["platform"], event["conversation_id"], event["author_id"]), []).append(event)
-                for (platform, conversation, user), messages in groups.items():
+                        _, messages = groups.setdefault((event["platform"], event["conversation_id"]), (event["author_id"], []))
+                        messages.append(event)
+                for key, opened in self.sessions.opened.items():
+                    groups.setdefault(key, (opened.user_id, []))
+                for (platform, conversation), (user, messages) in groups.items():
                     private = Scope("dm", platform, conversation, user, self.config.owner.get(platform) == user)
-                    schedule.append((private, sorted(messages, key=lambda event: aware(datetime.fromisoformat(event["created_at"])))))
+                    opened = self.sessions.opened.get((platform, conversation))
+                    schedule.append((private, sorted(messages, key=lambda event: aware(datetime.fromisoformat(event["created_at"]))),
+                                     opened.note if opened else None))
 

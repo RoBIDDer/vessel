@@ -9,6 +9,7 @@ from zoneinfo import ZoneInfo
 from vessel.config import InstanceConfig
 from vessel.core.budget import render_budget
 from vessel.core.incoming import media_text
+from vessel.interfaces import Adapter
 from vessel.types import Json, Scope, aware
 
 
@@ -78,7 +79,7 @@ def system_prompt(documents: dict[str, str], scope: Scope, config: InstanceConfi
         kind = "This is an owner private conversation." if scope.is_owner else "This is a private conversation."
         kind += " Reply tools are fixed to this conversation by code."
         session_rules = ("Replies are sent only to this conversation.\n"
-                         "Use x_dm_read_more to read earlier unread messages.\n"
+                         f"Use {scope.platform}_dm_read_more to read earlier unread messages.\n"
                          "Relevant summaries automatically appear in ## Memory from the current person's users/<platform>-<id>/ folder")
         if scope.is_owner:
             session_rules += " and private/"
@@ -109,7 +110,7 @@ def system_prompt(documents: dict[str, str], scope: Scope, config: InstanceConfi
                     "Only tool calls produce actions; a text response is not sent to anyone.\n"
                     "End by calling do_nothing or by making no further tool calls.\n"
                     f"{thinking}"
-                    "The budget covers only model calls (conversation and thinking) and drawing; actions on X cost you nothing. "
+                    "The budget covers only model calls (conversation and thinking) and drawing; actions on platforms cost you nothing. "
                     "When it runs out the whole heartbeat stops; "
                     "it resumes on the first day of next month.\n"
                     "After the settlement time, reminders ask you to organize memory; write the summaries and then call settle_done.")
@@ -122,7 +123,8 @@ def user_prompt(scope: Scope, now: datetime, zone: ZoneInfo, budget: Json, summa
                 recent: list[str], events: list[Json], conversations: list[Json],
                 reports: list[str], reminders: list[dict[str, str]], notices: list[Json] | None = None,
                 *, config: InstanceConfig, wake: str = "", back_online: str = "", memory_paths_only: bool = False,
-                intuition: str = "") -> str:
+                intuition: str = "", private_adapters: list[Adapter] | None = None,
+                note: str | None = None) -> str:
     local = aware(now).astimezone(zone)
     context = f"Session: {scope.key}"
     if scope.kind == "dm":
@@ -164,23 +166,38 @@ def user_prompt(scope: Scope, now: datetime, zone: ZoneInfo, budget: Json, summa
                 label = "In reply to:" if context["relation"] == "replied_to" else "Quoting:"
                 body += "\n" + label + "\n" + quoted(who(event["platform"], context["author_id"], config), "", context["id"], media_text(context["text"], context))
         bodies.append(body)
-    sections.append(("## New mentions\n" if scope.kind == "main" else "## New messages\n") + "\n\n".join(bodies))
+    if scope.kind == "dm" and note:
+        sections.append("## Your note\nYou opened this conversation from the main session: " + note)
+    body_text = "\n\n".join(bodies)
+    if scope.kind == "dm" and not events:
+        body_text = "none (you opened this conversation yourself)"
+    sections.append(("## New mentions\n" if scope.kind == "main" else "## New messages\n") + body_text)
     if scope.kind == "dm" and any(item["platform"] == scope.platform and item["conversation"] == scope.conversation_id
                                   and item.get("earlier_unread") for item in conversations):
-        sections[-1] += "\nEarlier unread messages remain; use x_dm_read_more to read them"
+        sections[-1] += f"\nEarlier unread messages remain; use {scope.platform}_dm_read_more to read them"
     if scope.kind == "main":
         lines = []
         for item in conversations:
             stamp = aware(datetime.fromisoformat(item["newest_at"])).astimezone(zone).isoformat() if item.get("newest_at") else "unknown"
-            line = f"{item['author']} · conversation {quote_body(item['conversation'])} · new activity since {stamp}"
-            if item.get("unread"):
+            author = item["author"]
+            if "display_name" in item:
+                author += f" (calls themselves {quote_body(item['display_name'])})"
+            line = f"{author} · conversation {quote_body(item['conversation'])} · new activity since {stamp}"
+            if "unread_count" in item:
+                line += f" · {item['unread_count']} unread"
+            elif item.get("unread"):
                 line += " · unread"
             if item.get("earlier_unread"):
                 line += " · earlier unread messages remain"
             lines.append(line)
-        sections += ["## Private conversations\n" + ("\n".join(lines) or "none") +
-            "\nThe list contains no message bodies. Use x_dm_open to open a conversation. "
-            "X does not provide message counts, so you can read a few first.",
+        listing = "## Private conversations\n" + ("\n".join(lines) or "none")
+        if private_adapters:
+            tools = " or ".join(f"{adapter.name}_dm_open" for adapter in private_adapters)
+            hints = list(dict.fromkeys(getattr(adapter, "private_hint", "") for adapter in private_adapters))
+            listing += f"\nThe list contains no message bodies. Use {tools} to open a conversation."
+            if any(hints):
+                listing += " " + " ".join(hint for hint in hints if hint)
+        sections += [listing,
             "## Conversation reports\n" + "\n".join(reports),
             "## Reminders\n" + "\n".join(
                 f"{item['kind']}: {item['period']}" + (f" — {MONTH_REVIEW_NOTE}" if item["kind"] == "month" else "")
