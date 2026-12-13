@@ -60,10 +60,11 @@ def test_poll_lists_pages_and_requests_without_any_events_path(tmp_path: Path, m
     caplog.set_level(logging.INFO)
     x, transport, _ = platform(tmp_path, monkeypatch, [public(),
         conversations(conversation(newest_event_id=snowflake(), unread=True), has_more=True, next_token="list-2"),
-        conversations(conversation("fake-group", type="group"), has_message_requests=True), response({"data": []})])
+        conversations(conversation("fake-group", type="group"), has_message_requests=True),
+        response({"data": []}), response({"data": []})])
     result = poll(x, max_cost=0)
     assert result.reached_cursor and not result.events and result.cost_usd == 0
-    assert len(transport.calls) == 4 and not transport.responses
+    assert len(transport.calls) == 5 and not transport.responses
     assert all(not urlsplit(call[1]).path.endswith("/events") for call in transport.calls)
     for index in (1, 2):
         assert query(transport, index)["unread_only"] == ["true"]

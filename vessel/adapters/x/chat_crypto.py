@@ -60,6 +60,7 @@ class XdkChatCrypto:
             _call(self.chat.import_keys, _call(sdk.ImportKeysParams, bytes(keys), signing_key_version=version))
             _call(self.chat.set_identity, _call(sdk.SetIdentityParams, user_id, version))
             _call(self.chat.set_cache_keys, True)
+            _call(self.chat.set_reject_unverified, True)
         finally:
             keys[:] = b"\0" * len(keys)
 
@@ -90,9 +91,13 @@ class XdkChatCrypto:
                 size = media.get("dimensions", {})
                 images.append({"media_hash_key": media.get("media_hash_key"), "width": size.get("width", 0),
                                "height": size.get("height", 0), "filename": media.get("filename", "")})
+            try:
+                created_at = datetime.fromtimestamp(int(event.get("created_at_msec")) / 1000, timezone.utc).isoformat()
+            except (TypeError, ValueError, OverflowError, OSError):
+                created_at = None
             items[index]["message"] = {
                 **{key: event.get(key) for key in ("id", "sequence_id", "sender_id", "conversation_id", "verified", "conversation_key_version")},
-                "created_at": datetime.fromtimestamp(int(event["created_at_msec"]) / 1000, timezone.utc).isoformat(),
+                "created_at": created_at,
                 "text": content.get("text", ""), "images": images,
             }
         for field in ("errors", "unverified_key_changes", "undecryptable_key_changes", "rejected_signing_keys", "missing_signing_keys"):
@@ -100,7 +105,11 @@ class XdkChatCrypto:
                 if str(index).isdigit() and int(index) < len(items):
                     items[int(index)]["error"] = field
         for item in items:
-            if item["message"] is not None and item["message"].get("verified") is not True:
+            message = item["message"]
+            if message is not None and message.get("verified") is False and message.get("conversation_key_version") is None:
+                message["plain"] = True
+                message["images"] = []
+            elif message is not None and message.get("verified") is not True:
                 item["error"] = "unverified_message"
         return DecryptResult(items, raw)
 

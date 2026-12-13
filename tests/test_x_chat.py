@@ -63,6 +63,12 @@ def conversation(identity: str = CONVERSATION, **changes: object) -> Json:
     return {"id": identity, "type": "direct", "participant_ids": participants, **changes}
 
 
+def message_request(**changes: object) -> Json:
+    return {"conversation_id": API_CONVERSATION, "sender_id": "1000003",
+            "conversation_key_events": [], "encoded_message_create_event": "encoded-3000001",
+            "message_events": ["encoded-3000001"], "has_more_events": False, **changes}
+
+
 def platform(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, replies: list[HttpResponse | Exception],
              crypto: FakeChatCrypto | None = None, **changes: object) -> tuple[XAdapter, FakeTransport, FakeChatCrypto]:
     monkeypatch.setenv("EXAMPLE_CHAT_KEYS", "fictional-chat-keys")
@@ -134,7 +140,7 @@ def test_disabled_chat_never_imports_sdk_or_polls_private(tmp_path: Path, caplog
     caplog.set_level(logging.INFO)
     monkeypatch.delitem(sys.modules, "chat_xdk", raising=False)
     x = adapter(tmp_path, FakeTransport([]))
-    assert vessel.__version__ == "0.15.0" and "chat_xdk" not in sys.modules
+    assert vessel.__version__ == "0.15.1" and "chat_xdk" not in sys.modules
     assert x.conversation_tools() == []
     assert poll(x).events == () and not x.auth.transport.calls
     assert caplog.text.count("action=x_chat_disabled reason=no_keys") == 1
@@ -193,24 +199,25 @@ def test_saved_chat_times_do_not_limit_unread_listing(tmp_path: Path, monkeypatc
 def test_requests_decrypt_in_list_and_keep_request_id(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     fake = FakeChatCrypto({"encoded-3000001": message()})
     x, transport, _ = platform(tmp_path, monkeypatch, [public(), conversations(has_message_requests=True), response({"data": [{
-        "id": "4000001", "conversation_id": API_CONVERSATION, "sender_id": "1000003", "message_events": [encrypted()],
-        "conversation_key_events": ["request-key"]}]})], fake)
+        **message_request(), "conversation_key_events": ["request-key"]}]}), response({"data": []})], fake)
     result = poll(x)
     assert result.events[0].text.startswith("[message request] ")
-    assert result.events[0].raw["message_request"] is True and result.events[0].raw["request_id"] == "4000001"
+    assert result.events[0].raw["message_request"] is True and result.events[0].raw["request_id"] == "1000003"
+    assert result.events[0].raw["request_inbox"] == "you_may_know"
     assert result.cost_usd == 0
     assert result.events[0].conversation_id == CONVERSATION
-    assert x.data["chat"]["requests"] == {CONVERSATION: "4000001"}
-    assert query(transport, 2) == {}
-    assert all("/message_requests/4000001" not in call[1] for call in transport.calls)
+    assert x.data["chat"]["requests"] == {CONVERSATION: "1000003"}
+    assert query(transport, 2) == {"inbox_type": ["you_may_know"], "max_results": ["50"]}
+    assert ("decrypt", ["encoded-3000001", "request-key"]) in fake.calls
+    assert all("/message_requests/1000003" not in call[1] for call in transport.calls)
 
 
-def test_request_with_encoded_create_and_non_numeric_request_id(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_request_with_encoded_create_without_request_id(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     fake = FakeChatCrypto({"request-create": message()})
-    request = {"id": "fake-request-id", "conversation_id": CONVERSATION, "sender_id": "1000003",
-               "encoded_message_create_event": "request-create", "conversation_key_events": ["request-key"]}
+    request = message_request(message_events=[], encoded_message_create_event="request-create",
+                              conversation_key_events=["request-key"])
     x, _, _ = platform(tmp_path, monkeypatch, [public(), conversations(has_message_requests=True), response({"data": [request]}),
-        conversations(has_message_requests=True), response({"data": [request]})], fake)
+        response({"data": []}), conversations(has_message_requests=True), response({"data": [request]}), response({"data": []})], fake)
     assert len(poll(x).events) == 1
     assert not poll(x).events
 
@@ -221,13 +228,13 @@ def test_saved_first_sync_start_keeps_microsecond_request_boundary(tmp_path: Pat
     fake = FakeChatCrypto({"encoded-3000002": message("3000002", created_at=first.isoformat()),
                            "encoded-3000001": message(created_at=before.isoformat())})
     x, transport, _ = platform(tmp_path, monkeypatch, [public(), conversations(has_message_requests=True),
-        response({"data": [{"id": "4000001", "conversation_id": API_CONVERSATION, "message_events": [
-            encrypted("3000002", created_at=first.isoformat()), encrypted(created_at=before.isoformat())]}]})], fake)
+        response({"data": [message_request(message_events=["encoded-3000002", "encoded-3000001"])]}),
+        response({"data": []})], fake)
     x.data = {"chat": {"first_sync_start": first.isoformat()}}
     result = poll(x)
     assert result.reached_cursor and [item.event_id for item in result.events] == ["3000002"]
     assert x.data["chat"]["first_sync_start"] == first.isoformat()
-    assert len(transport.calls) == 3 and not transport.responses
+    assert len(transport.calls) == 4 and not transport.responses
 
 
 def test_own_version_change_pauses_chat_only(tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
@@ -270,17 +277,17 @@ def test_text_limit_before_reservation_and_attempt(runtime: RuntimeFactory, tmp_
 
 def test_request_accepts_once_and_missing_key_creates_conversation_key(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     fake = FakeChatCrypto(encrypt_errors=[ChatCryptoError("invalid_state")] * 3)
-    x, transport, _ = platform(tmp_path, monkeypatch, [public(), response({}),
+    x, transport, _ = platform(tmp_path, monkeypatch, [public(), public(), response({}),
         response({"data": [encrypted()], "meta": {"conversation_key_events": ["key-change"]}}),
-        response({"data": [], "meta": {"conversation_key_events": ["fallback-key-change"]}}), public(),
+        response({"data": [], "meta": {"conversation_key_events": ["fallback-key-change"]}}),
         response({"data": {"conversation_id": API_CONVERSATION}}),
         response({"data": {"message_id": "fake-message-1"}}), response({"data": {"message_id": "fake-message-2"}})], fake)
     x.data = {"chat": {"requests": {CONVERSATION: "4000001"}}}
     result = x.execute(send(), SCOPE)
     x.execute(send("again"), SCOPE)
     assert sum("/accept" in call[1] for call in transport.calls) == 1
-    assert transport.calls[2][1].startswith(f"https://x.example.invalid/2/chat/conversations/{API_CONVERSATION}/events?")
-    assert [query(transport, index)["max_results"] for index in (2, 3)] == [["1"], ["10"]]
+    assert transport.calls[3][1].startswith(f"https://x.example.invalid/2/chat/conversations/{API_CONVERSATION}/events?")
+    assert [query(transport, index)["max_results"] for index in (3, 4)] == [["1"], ["10"]]
     assert transport.calls[5][1].endswith("/2/chat/conversations/1000003/keys")
     assert set(transport.body(5)) == {"conversation_key_version", "conversation_participant_keys", "action_signatures"}
     assert result.cost_usd == pytest.approx(0.025)
@@ -290,7 +297,9 @@ def test_request_accepts_once_and_missing_key_creates_conversation_key(tmp_path:
     assert all(value[0] == CONVERSATION for name, value in fake.calls if name == "encrypt_text")
     assert ("key_change", CONVERSATION) in fake.calls
     assert ("decrypt", ["fallback-key-change"]) in fake.calls
-    assert not query(transport, 4)
+    assert not query(transport, 1)
+    assert transport.calls[2][1].endswith("/message_requests/1000003/accept")
+    assert not x.chat.data["requests"]
 
 
 @pytest.mark.parametrize("code", ["recipient-xchat-setup-required", "recipient-not-messageable", "message-request-not-supported", "ContentsTooLarge"])
@@ -481,8 +490,8 @@ def test_no_legacy_dm_endpoints_in_adapter_and_version_is_packaged() -> None:
     for relative in ("vessel/adapters/x/adapter.py", "vessel/adapters/x/chat.py"):
         source = (ROOT / relative).read_text(encoding="utf-8")
         assert "/2/dm_events" not in source and "/2/dm_conversations/" not in source and "dm_billed" not in source
-    assert 'version = "0.15.0"' in (ROOT / "pyproject.toml").read_text(encoding="utf-8")
-    assert 'chatxdk==0.7.13' in (ROOT / "pyproject.toml").read_text(encoding="utf-8")
+    assert 'version = "0.15.1"' in (ROOT / "pyproject.toml").read_text(encoding="utf-8")
+    assert 'chatxdk==0.8.2' in (ROOT / "pyproject.toml").read_text(encoding="utf-8")
     assert "## 0.8.0" in (ROOT / "UPDATES.md").read_text(encoding="utf-8")
 
 
@@ -514,6 +523,7 @@ def test_sdk_normalization_maps_original_indexes_and_verification(monkeypatch: p
     monkeypatch.setattr(crypto_module, "_sdk", lambda: sdk)
     body = {"type": "Message", "id": "fake-message", "sequence_id": "3000001", "sender_id": "1000003",
             "conversation_id": CONVERSATION, "created_at_msec": int(NOW.timestamp() * 1000), "verified": True,
+            "conversation_key_version": "1",
             "content": {"content_type": "Text", "text": "hello", "attachments": [{"media": {
                 "type": "IMAGE", "media_hash_key": "hash", "dimensions": {"width": 2, "height": 3}, "filename": "a.png"}}]}}
     raw = {"events": [{"original_b64": "first", "event": body},
@@ -595,12 +605,13 @@ def test_request_list_failure_preserves_conversation_results_and_completes(tmp_p
     caplog.set_level(logging.INFO)
     fake = FakeChatCrypto({"encoded-3000001": message()})
     x, transport, _ = platform(tmp_path, monkeypatch, [public(), conversations(conversation(), has_message_requests=True),
-        failure], fake)
+        failure, response({"data": []})], fake)
     result = poll(x, max_cost=0.02)
     assert result.reached_cursor and not result.events
     assert result.cost_usd == 0 and x.data["chat"]["conversations"] == {}
     assert x.data["chat"]["synced_at"] == NOW.isoformat() and "sweep" not in x.data["chat"]
-    assert len(transport.calls) == 3 and f"action=x_chat_requests_failed status={status}" in caplog.text
+    assert len(transport.calls) == 4 and f"action=x_chat_requests_failed status={status}" in caplog.text
+    assert query(transport, 3)["inbox_type"] == ["low_quality"]
     assert "private-response-body" not in caplog.text and "private-network-error" not in caplog.text
 
 
@@ -610,13 +621,14 @@ def test_request_pages_use_only_tokens_skip_unknown_records_and_cost_zero(tmp_pa
     fake = FakeChatCrypto({"encoded-3000001": message()})
     x, transport, _ = platform(tmp_path, monkeypatch, [public(),
         conversations(has_message_requests=True, has_more=True, next_token="list-2"), conversations(),
-        response({"data": [{"id": "request-unknown", "conversation_id": API_CONVERSATION, "text": "private-unknown-text"}],
-                  "meta": {"has_more": True, "next_token": "request-2"}}),
-        response({"data": [{"id": "request-valid", "conversation_id": API_CONVERSATION, "message_events": [encrypted()]}]})], fake)
+        response({"data": [message_request(message_events=[], encoded_message_create_event=None, text="private-unknown-text")],
+                  "meta": {"next_token": "request-2"}}),
+        response({"data": [message_request()]}), response({"data": []})], fake)
     result = poll(x, max_cost=0)
     assert result.reached_cursor and len(result.events) == 1 and result.cost_usd == 0
-    assert not query(transport, 3) and query(transport, 4) == {"pagination_token": ["request-2"]}
-    assert "action=x_chat_request_skipped request=request-unknown" in caplog.text
+    assert query(transport, 3) == {"inbox_type": ["you_may_know"], "max_results": ["50"]}
+    assert query(transport, 4) == {"inbox_type": ["you_may_know"], "max_results": ["50"], "pagination_token": ["request-2"]}
+    assert f"action=x_chat_request_skipped conversation={CONVERSATION}" in caplog.text
     assert "private-unknown-text" not in caplog.text and "x_chat_requests_failed" not in caplog.text
 
 

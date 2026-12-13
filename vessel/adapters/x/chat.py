@@ -173,8 +173,9 @@ class XChat:
             if user == self.owner.account_id and (not keys or str(max(keys, key=lambda item: int(item["public_key_version"]))["public_key_version"]) != self.version):
                 self._stale()
                 return
-            self.crypto.add_public_keys({user: keys})
-            self.public_keys[user] = keys
+            if keys:
+                self.crypto.add_public_keys({user: keys})
+                self.public_keys[user] = keys
 
     def decrypt(self, encoded: list[str]) -> list[Json]:
         try:
@@ -189,16 +190,21 @@ class XChat:
         except ChatCryptoError:
             return [{"index": index, "message": None, "error": "decrypt_failed"} for index in range(len(encoded))]
 
-    def events(self, conversation: str, items: list[Json], key_events: list[str], request_id: str | None = None) -> list[InboundEvent]:
+    def events(self, conversation: str, items: list[Json], key_events: list[str], request_id: str | None = None, *,
+               request_inbox: str = "you_may_know", earlier: bool = False,
+               decoded: list[Json] | None = None) -> list[InboundEvent]:
+        """Render ordinary reads and predecoded request messages through one path."""
         encoded = [str(item.get("encoded_event", "")) for item in items]
-        decoded = {entry["index"]: entry for entry in self.decrypt([*encoded, *key_events])}
+        entries = {entry["index"]: entry for entry in
+                   (self.decrypt([*encoded, *key_events]) if decoded is None else decoded)}
         if self.stale:
             return []
         output = []
         for index, item in enumerate(items):
-            entry = decoded.get(index, {"message": None, "error": "missing_result"})
+            entry = entries.get(index, {"message": None, "error": "missing_result"})
             message = entry["message"]
-            failed = entry.get("error") is not None or (message is not None and message.get("verified") is not True)
+            failed = entry.get("error") is not None or (message is not None and
+                     message.get("verified") is not True and not message.get("plain"))
             if message is None and not failed:
                 continue
             sender = str((message or item).get("sender_id", ""))
@@ -210,15 +216,25 @@ class XChat:
             images = [] if failed else message.get("images", [])
             raw = {**item, "encoded_event": encoded[index], "images": images}
             if request_id is not None:
-                text = "[message request] " + text
-                raw.update({"message_request": True, "request_id": request_id})
-            identity = str((message or item).get("id", item.get("id", "")))
+                prefix = ("[message request, filtered by X as low quality] " if request_inbox == "low_quality"
+                          else "[message request] ")
+                if earlier and not output:
+                    prefix += "[earlier messages not shown] "
+                text = prefix + text
+                raw.update({"message_request": True, "request_id": request_id, "request_inbox": request_inbox})
+            elif message is not None and message.get("plain") and not failed:
+                text = "[not encrypted] " + text
+            identity = str(item["id"] if request_id is not None else (message or item).get("id", item.get("id", "")))
             raw["media"] = [{"kind": "x_chat", "conversation_id": canonical_conversation(conversation),
                              "event_id": identity, **{key: image.get(key) for key in
                              ("media_hash_key", "width", "height", "filename")},
                              "key_version": item.get("conversation_key_version") or (message or {}).get("conversation_key_version")}
                             for image in images]
-            created = stamp((message or item)["created_at"])
+            created_at = (message or {}).get("created_at") or item.get("created_at")
+            if not created_at:
+                log.info("action=x_chat_message_skipped conversation=%s", conversation)
+                continue
+            created = stamp(created_at)
             if request_id is not None and created < stamp(self.data["first_sync_start"]):
                 continue
             output.append(InboundEvent("x", identity, "dm", conversation, sender, text, created, raw=raw, is_group=False))
@@ -266,13 +282,15 @@ class XChat:
                 listing[identity] = {"conversation": identity, "participant": participant,
                                      "newest_event_id": str(newest) if newest is not None else None,
                                      "unread": conversation.get("unread") is True}
+            for identity in listing:
+                self.data.get("requests", {}).pop(identity, None)
             previous = {item["conversation"]: item for item in self.data.get("listing", [])}
             for identity, state in self.data["conversations"].items():
                 if state["segments"] and identity not in listing:
                     participant = next((user for user in identity.split(":") if user != self.owner.account_id), "")
                     listing[identity] = previous.get(identity, {"conversation": identity, "participant": participant,
                         "newest_event_id": state["top"], "unread": False})
-            output = self._poll_requests(sweep) if sweep.get("has_message_requests") else []
+            output = self._poll_requests() if sweep.get("has_message_requests") else []
             if self.stale:
                 self.owner.data["chat"] = snapshot
                 return [], 0.0, True
@@ -377,64 +395,112 @@ class XChat:
         return ToolResult({"read": len(output), "earlier_unread": bool(state["segments"]),
                            "budget_insufficient": blocked}, cost_usd=spent, events=tuple(output))
 
-    def _request_events(self, request: Json, sweep: Json) -> list[InboundEvent]:
-        identity = canonical_conversation(str(request["conversation_id"]))
-        request_id = str(request["id"])
-        items = request.get("message_events")
-        if not isinstance(items, list):
-            items = []
-        items = [item for item in items if isinstance(item, dict) and item.get("encoded_event")]
-        standalone = not items
-        if standalone:
-            encoded = request.get("encoded_message_create_event")
-            if not isinstance(encoded, str) or not encoded:
-                log.info("action=x_chat_request_skipped request=%s", request_id)
+    def _remember_request(self, request: object) -> tuple[str, str] | None:
+        """Record listed requests even when decoding is deferred by the poll limit."""
+        if not isinstance(request, dict):
+            log.info("action=x_chat_request_skipped conversation=")
+            return None
+        conversation, sender = request.get("conversation_id"), request.get("sender_id")
+        if (not isinstance(conversation, str) or not conversation or not isinstance(sender, str) or
+                not re.fullmatch(r"[0-9]+", sender) or sender == self.owner.account_id):
+            log.info("action=x_chat_request_skipped conversation=%s", conversation if isinstance(conversation, str) else "")
+            return None
+        identity = canonical_conversation(conversation)
+        self.data.setdefault("requests", {})[identity] = sender
+        return identity, sender
+
+    def _request_events(self, request: Json, inbox: str) -> list[InboundEvent]:
+        target = self._remember_request(request)
+        if target is None:
+            return []
+        identity, sender = target
+        messages = request.get("message_events")
+        encoded = [item for item in messages if isinstance(item, str) and item] if isinstance(messages, list) else []
+        if not encoded:
+            fallback = request.get("encoded_message_create_event")
+            if not isinstance(fallback, str) or not fallback:
+                log.info("action=x_chat_request_skipped conversation=%s", identity)
                 return []
-            items = [{"id": request_id, "sender_id": request.get("sender_id", ""),
-                      "created_at": request.get("created_at", sweep["at"]), "encoded_event": encoded}]
-        marker = hashlib.sha256(json.dumps([item["encoded_event"] for item in items]).encode("utf-8")).hexdigest()
+            encoded = [fallback]
+        keys = request.get("conversation_key_events")
+        keys = [item for item in keys if isinstance(item, str) and item] if isinstance(keys, list) else []
+        decoded = self.decrypt([*encoded, *keys])
+        if self.stale:
+            return []
         saved = self.data["conversations"].get(identity, {}).get("top")
-        selected = items if standalone else [item for item in items if (saved is None or int(item["id"]) > int(saved)) and
-                    stamp(item.get("created_at", sweep["at"])) >= stamp(self.data["first_sync_start"])]
-        if standalone and self.data.get("request_markers", {}).get(request_id) == marker:
-            selected = []
-        output = self.events(identity, selected, request.get("conversation_key_events", []), request_id)
-        self.data.setdefault("requests", {})[identity] = request_id
-        if standalone:
-            self.data.setdefault("request_markers", {})[request_id] = marker
-        elif selected:
-            self.read_state(identity)["top"] = max((str(item["id"]) for item in selected), key=int)
+        newest = saved
+        selected: dict[str, tuple[Json, Json]] = {}
+        for entry in decoded:
+            if entry["index"] >= len(encoded):
+                continue
+            message = entry.get("message")
+            sequence = str((message or {}).get("sequence_id", ""))
+            if not re.fullmatch(r"[0-9]+", sequence):
+                log.info("action=x_chat_request_undecryptable conversation=%s", identity)
+                continue
+            newest = max((sequence, newest), key=int) if newest is not None else sequence
+            if saved is not None and int(sequence) <= int(saved):
+                continue
+            try:
+                if (stamp(message["created_at"]) < stamp(self.data["first_sync_start"]) or
+                        message["sender_id"] == self.owner.account_id):
+                    continue
+                if not re.fullmatch(r"[0-9]+", message["sender_id"]):
+                    raise ValueError("Invalid sender")
+            except (KeyError, ValueError, TypeError, OverflowError):
+                log.info("action=x_chat_request_skipped conversation=%s", identity)
+                continue
+            selected[sequence] = ({"id": sequence, "sender_id": message["sender_id"], "created_at": message["created_at"],
+                                   "encoded_event": encoded[entry["index"]],
+                                   "conversation_key_version": message.get("conversation_key_version")}, entry)
+        ordered = [selected[sequence] for sequence in sorted(selected, key=int)]
+        output = self.events(identity, [item for item, _ in ordered], [], sender, request_inbox=inbox,
+                             earlier=request.get("has_more_events") is True and saved is None,
+                             decoded=[{**entry, "index": index} for index, (_, entry) in enumerate(ordered)])
+        if newest is not None:
+            self.read_state(identity)["top"] = newest
         return output
 
-    def _poll_requests(self, sweep: Json) -> list[InboundEvent]:
+    def _poll_requests(self) -> list[InboundEvent]:
         """Best-effort, free list reads; never query an individual request."""
         output: list[InboundEvent] = []
-        try:
-            while True:
-                params: Json = {}
-                if sweep.get("request_token"):
-                    params["pagination_token"] = sweep["request_token"]
-                result = self.owner.client.request("GET", "/2/chat/message_requests", params=params)
-                if result.get("errors"):
-                    raise XError(200, "partial X Chat request list", unparsable=True)
-                for request in records(result):
-                    try:
-                        output.extend(self._request_events(request, sweep))
-                    except (KeyError, ValueError, TypeError, AttributeError, OverflowError):
-                        log.info("action=x_chat_request_skipped request=%s", request.get("id", ""))
-                    if self.stale:
-                        return output
-                meta = result.get("meta", {})
-                token = meta.get("next_token")
-                if not meta.get("has_more", bool(token)):
-                    return output
-                if not token or token == sweep.get("request_token"):
-                    raise XError(200, "invalid X Chat request pagination", unparsable=True)
-                sweep["request_token"] = token
-        except XError as error:
-            log.info("action=x_chat_requests_failed status=%s", error.status)
-        except (KeyError, ValueError, TypeError, AttributeError, OverflowError):
-            log.info("action=x_chat_requests_failed status=200")
+        active: set[str] = set()
+        for inbox in ("you_may_know", "low_quality"):
+            token: str | None = None
+            try:
+                for _ in range(5):
+                    params: Json = {"inbox_type": inbox, "max_results": 50}
+                    if token:
+                        params["pagination_token"] = token
+                    result = self.owner.client.request("GET", "/2/chat/message_requests", params=params)
+                    if result.get("errors") or not isinstance(result.get("data", []), list):
+                        raise XError(200, "partial X Chat request list", unparsable=True)
+                    page = result.get("data", [])
+                    for index, request in enumerate(page):
+                        try:
+                            events = self._request_events(request, inbox)
+                            output.extend(events)
+                            if events:
+                                active.add(events[0].conversation_id)
+                        except (KeyError, ValueError, TypeError, AttributeError, OverflowError):
+                            identity = request.get("conversation_id", "") if isinstance(request, dict) else ""
+                            log.info("action=x_chat_request_skipped conversation=%s", identity)
+                        if self.stale:
+                            return output
+                        if len(active) >= 10:
+                            for deferred in page[index + 1:]:
+                                self._remember_request(deferred)
+                            return output
+                    next_token = result.get("meta", {}).get("next_token")
+                    if not next_token:
+                        break
+                    if next_token == token:
+                        raise XError(200, "invalid X Chat request pagination", unparsable=True)
+                    token = next_token
+            except XError as error:
+                log.info("action=x_chat_requests_failed status=%s", error.status)
+            except (KeyError, ValueError, TypeError, AttributeError, OverflowError):
+                log.info("action=x_chat_requests_failed status=200")
         return output
 
     def _load_conversation_key(self, conversation: str, spent: list[float], size: int = 1) -> None:
@@ -547,11 +613,18 @@ class XChat:
         try:
             if not self.ready():
                 return ToolResult("X Chat keys are stale; run x-chat unlock", error=True, cost_usd=0)
-            request_id = self.data.get("requests", {}).get(scope.conversation_id)
-            accepted = self.data.setdefault("accepted", [])
-            if request_id and request_id not in accepted:
-                self.owner.client.request("POST", f"/2/chat/message_requests/{request_id}/accept")
-                accepted.append(request_id)
+            requests = self.data.get("requests", {})
+            if scope.conversation_id in requests:
+                self.fetch_keys([scope.user_id])
+                if not self.public_keys.get(scope.user_id):
+                    return ToolResult("This person has not set up X Chat, so an encrypted reply is not possible",
+                                      error=True, cost_usd=0)
+                try:
+                    self.owner.client.request("POST", f"/2/chat/message_requests/{scope.user_id}/accept")
+                except XError as error:
+                    if error.status != 404:
+                        raise
+                del requests[scope.conversation_id]
                 self.checkpoint()
             pending = self.data["pending"].get(key)
             if pending is not None and not pending.get("ready"):
@@ -617,7 +690,7 @@ class XChat:
             return ReconcileResult("unknown", cost_usd=spent + (worst if not spent and (error.status is None or 200 <= error.status < 300) else 0))
 
     def mark_read(self, scope: Scope) -> None:
-        if self.stale:
+        if self.stale or scope.conversation_id in self.data.get("requests", {}):
             return
         try:
             self.owner.client.request("POST", f"/2/chat/conversations/{api_conversation(scope.conversation_id)}/read", body={})

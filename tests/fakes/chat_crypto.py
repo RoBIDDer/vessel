@@ -49,7 +49,7 @@ class FakeChatCrypto:
         return {"message_id": f"fake-message-{self.counter}", "event_b64": f"fake-event-{self.counter}",
                 "encoded_message_create_event": f"fake-create-{self.counter}",
                 "encoded_message_event_signature": f"fake-signature-{self.counter}",
-                "xdk_version": "0.7.13", "conversation_key_version": "1"}
+                "xdk_version": "0.8.2", "conversation_key_version": "1"}
 
     def encrypt_file(self, data: bytes, event_b64: str, media_hash_key: str) -> bytes:
         self.calls.append(("encrypt_file", (data, event_b64, media_hash_key)))
