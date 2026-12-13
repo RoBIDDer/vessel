@@ -22,6 +22,7 @@ OpenViking mode is the full feature set. Local directory mode is the quickest wa
 - **Model** — an API key and the model's prices.
 - **X** — a developer app on the pay-per-use plan, with OAuth 2.0 enabled, type "Web App / Automated App or Bot", and the callback URL `http://127.0.0.1:8765/callback` (or your `redirect_uri`). Mark the bot account as automated in X's settings. Several bots can share one developer app; each bot authorizes with its own account.
 - **Telegram** — a bot made with [@BotFather](https://t.me/BotFather) (see [Telegram](#telegram)).
+- **Bilibili (read-only, optional)** — a dedicated Bilibili account per bot for QR login (no API keys; see [Bilibili (read-only)](#bilibili-read-only)).
 - **OpenViking** (OpenViking mode) — a user and API key whose root holds this bot only. To use dreaming, enable memory extraction on the account.
 - **Image models** (optional) — API keys for the vendors in `images.models`.
 

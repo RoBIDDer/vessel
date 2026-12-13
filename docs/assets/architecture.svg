@@ -50,15 +50,15 @@
     <path d="M264 83C290 83 284 179 311 179"/><path d="M264 147C288 147 288 179 311 179"/>
     <path d="M264 211C288 211 288 179 311 179"/><path d="M264 275C290 275 284 179 311 179"/>
     <path d="M680 179H694C716 179 710 83 727 83"/>
-    <path d="M694 179C714 179 712 147 727 147" stroke-dasharray="4 4"/>
-    <path d="M694 179C714 179 712 211 727 211" stroke-dasharray="4 4"/>
+    <path d="M694 179C714 179 712 147 727 147"/>
+    <path d="M694 179C714 179 712 211 727 211"/>
     <path d="M694 179C716 179 710 275 727 275" stroke-dasharray="4 4"/>
     <path d="M500 312V327"/>
   </g>
   <g fill="#818CF8">
     <path d="M320 179l-9-5v10z"/>
-    <path d="M736 83l-9-5v10z"/><path d="M736 147l-9-5v10z" opacity="0.6"/>
-    <path d="M736 211l-9-5v10z" opacity="0.6"/><path d="M736 275l-9-5v10z" opacity="0.6"/>
+    <path d="M736 83l-9-5v10z"/><path d="M736 147l-9-5v10z"/>
+    <path d="M736 211l-9-5v10z"/><path d="M736 275l-9-5v10z" opacity="0.6"/>
     <path d="M500 303l-5 9h10z"/><path d="M500 336l-5-9h10z"/>
   </g>
 
@@ -79,20 +79,23 @@
   <!-- platforms -->
   <g filter="url(#sh)"><rect class="c" x="736" y="56" width="240" height="54" rx="10"/></g>
   <g filter="url(#sh)"><rect class="c" x="736" y="120" width="240" height="54" rx="10"/></g>
-  <rect class="d" x="736" y="184" width="240" height="54" rx="10"/>
+  <g filter="url(#sh)"><rect class="c" x="736" y="184" width="240" height="54" rx="10"/></g>
   <rect class="d" x="736" y="248" width="240" height="54" rx="10"/>
   <g class="i" stroke="#5EEAD4">
     <use href="#chat" x="752" y="73" width="20" height="20"/>
     <use href="#chat" x="752" y="137" width="20" height="20"/>
-    <g opacity="0.5"><use href="#chat" x="752" y="201" width="20" height="20"/><use href="#chat" x="752" y="265" width="20" height="20"/></g>
+    <use href="#chat" x="752" y="201" width="20" height="20"/>
+    <g opacity="0.5"><use href="#chat" x="752" y="265" width="20" height="20"/></g>
   </g>
   <rect x="922" y="68" width="40" height="18" rx="9" fill="#5EEAD4" fill-opacity="0.14"/>
   <text x="942" y="81" text-anchor="middle" style="font-size:10px;font-weight:600;letter-spacing:0.8px;fill:#5EEAD4">LIVE</text>
   <rect x="922" y="132" width="40" height="18" rx="9" fill="#5EEAD4" fill-opacity="0.14"/>
   <text x="942" y="145" text-anchor="middle" style="font-size:10px;font-weight:600;letter-spacing:0.8px;fill:#5EEAD4">LIVE</text>
+  <rect x="892" y="196" width="70" height="18" rx="9" fill="#5EEAD4" fill-opacity="0.14"/>
+  <text x="927" y="209" text-anchor="middle" style="font-size:10px;font-weight:600;letter-spacing:0.6px;fill:#5EEAD4">READ-ONLY</text>
   <text class="t" x="784" y="80">X</text><text class="s" x="784" y="98">posts · replies · encrypted DMs</text>
   <text class="t" x="784" y="144">Telegram</text><text class="s" x="784" y="162">private chats · groups</text>
-  <text class="t" x="784" y="208" style="fill:#AEB5D0">Bilibili</text><text class="s" x="784" y="226">planned</text>
+  <text class="t" x="784" y="208">Bilibili</text><text class="s" x="784" y="226">browse · subtitles · comments</text>
   <text class="t" x="784" y="272" style="fill:#AEB5D0">TikTok</text><text class="s" x="784" y="290">planned</text>
 
   <!-- core -->
@@ -126,10 +129,10 @@
   <text class="t" x="76" y="367">Memory</text>
   <text class="s" x="150" y="367">daily · weekly · monthly · yearly summaries, written by the bot</text>
   <g fill="#1B2547" stroke="#34407A">
-    <rect x="76" y="380" width="72" height="22" rx="6"/><rect x="156" y="380" width="82" height="22" rx="6"/><rect x="246" y="380" width="134" height="22" rx="6"/>
+    <rect x="76" y="380" width="72" height="22" rx="6"/><rect x="156" y="380" width="82" height="22" rx="6"/><rect x="246" y="380" width="134" height="22" rx="6"/><rect x="388" y="380" width="134" height="22" rx="6"/>
   </g>
   <g text-anchor="middle">
-    <text class="m" x="112" y="395">public/</text><text class="m" x="197" y="395">private/</text><text class="m" x="313" y="395">users/&lt;person&gt;/</text>
+    <text class="m" x="112" y="395">public/</text><text class="m" x="197" y="395">private/</text><text class="m" x="313" y="395">users/&lt;person&gt;/</text><text class="m" x="455" y="395">groups/&lt;group&gt;/</text>
   </g>
   <path d="M636 352V400" stroke="#FFFFFF" stroke-opacity="0.08"/>
   <text class="t" x="692" y="367">Local files <tspan style="fill:#8A93B5;font-weight:400">or</tspan> OpenViking</text>

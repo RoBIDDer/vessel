@@ -120,6 +120,7 @@ Vessel 的记忆可以存在本地文件，也可以存在 [OpenViking](https://
 
 ## 文档
 
+- [代理指南](docs/agent-guide.md)（英文）：给帮你部署 Bot 的 AI 代理看
 - [OpenViking](docs/zh-CN/openviking.md)：它是什么、Vessel 用它做什么、怎么部署服务
 - [部署](docs/zh-CN/deployment.md)：账号与密钥、Docker、X 授权、自检、升级、多个 Bot
 - [配置参考](docs/zh-CN/configuration.md)：`instance.yaml` 的每一个键
