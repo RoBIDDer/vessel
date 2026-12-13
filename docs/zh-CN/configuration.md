@@ -166,11 +166,14 @@ adapters:
     token_env: TELEGRAM_BOT_TOKEN     # 必需；@BotFather 给的令牌
     enabled: true                     # 默认 true
     collect_minutes: 10               # 默认 10，最大 720
+    groups: ["-1001234567890"]        # 可选：要参加的群
 ```
 
-- 适配器名必须是 `telegram`。只支持私聊；群和频道的消息、其他 Bot 发的消息，收到就丢，不存。
+- 适配器名必须是 `telegram`。频道的消息、没列出来的群的消息、其他 Bot 发的消息，收到就丢，不存。
+- **groups**：最多 20 个群号，加引号（群号是负数）。在这些群里，@ Bot 或者回复它的消息就能叫它。怎么设置、怎么找群号，见 [Telegram 群聊](deployment.md#telegram-群聊)。不写这一项，Bot 就只私聊。
 - **collect_minutes**：Bot 睡着时多久收一次信。没收走的消息 Telegram 最多保留 24 小时。
 - 没读的消息放在 `data/telegram_inbox.json`：每人最多留最新 200 条，总共 5000 条。
+- 群消息放在 `data/telegram_groups.json`：留最近 7 天，每个群最多最新 3000 条。群升级成超级群时群号会变，Vessel 会自动跟上，配置里的群号和记忆目录不用改。
 
 ## budget
 

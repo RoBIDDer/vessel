@@ -78,18 +78,20 @@
 
   <!-- platforms -->
   <g filter="url(#sh)"><rect class="c" x="736" y="56" width="240" height="54" rx="10"/></g>
-  <rect class="d" x="736" y="120" width="240" height="54" rx="10"/>
+  <g filter="url(#sh)"><rect class="c" x="736" y="120" width="240" height="54" rx="10"/></g>
   <rect class="d" x="736" y="184" width="240" height="54" rx="10"/>
   <rect class="d" x="736" y="248" width="240" height="54" rx="10"/>
   <g class="i" stroke="#5EEAD4">
     <use href="#chat" x="752" y="73" width="20" height="20"/>
-    <g opacity="0.5"><use href="#chat" x="752" y="137" width="20" height="20"/>
-    <use href="#chat" x="752" y="201" width="20" height="20"/><use href="#chat" x="752" y="265" width="20" height="20"/></g>
+    <use href="#chat" x="752" y="137" width="20" height="20"/>
+    <g opacity="0.5"><use href="#chat" x="752" y="201" width="20" height="20"/><use href="#chat" x="752" y="265" width="20" height="20"/></g>
   </g>
   <rect x="922" y="68" width="40" height="18" rx="9" fill="#5EEAD4" fill-opacity="0.14"/>
   <text x="942" y="81" text-anchor="middle" style="font-size:10px;font-weight:600;letter-spacing:0.8px;fill:#5EEAD4">LIVE</text>
+  <rect x="922" y="132" width="40" height="18" rx="9" fill="#5EEAD4" fill-opacity="0.14"/>
+  <text x="942" y="145" text-anchor="middle" style="font-size:10px;font-weight:600;letter-spacing:0.8px;fill:#5EEAD4">LIVE</text>
   <text class="t" x="784" y="80">X</text><text class="s" x="784" y="98">posts · replies · encrypted DMs</text>
-  <text class="t" x="784" y="144" style="fill:#AEB5D0">Telegram</text><text class="s" x="784" y="162">planned</text>
+  <text class="t" x="784" y="144">Telegram</text><text class="s" x="784" y="162">private chats · groups</text>
   <text class="t" x="784" y="208" style="fill:#AEB5D0">Bilibili</text><text class="s" x="784" y="226">planned</text>
   <text class="t" x="784" y="272" style="fill:#AEB5D0">TikTok</text><text class="s" x="784" y="290">planned</text>
 

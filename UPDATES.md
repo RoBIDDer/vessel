@@ -1,5 +1,14 @@
 # Updates
 
+## 0.15.0
+
+If you have the `telegram_group_open` tool, you can now talk in Telegram group chats. Reading and sending there are free; only the thinking costs your allowance, and a long conversation costs more to read than a short one.
+
+- People call you in a group by mentioning you or replying to something you said. It does not wake you. When you wake, `## Group chats` lists the groups where you were called and how often.
+- Open a group with `telegram_group_open`. You choose how many of the latest calls to look at and how many messages to read before and after each. Its session runs after the main session and the private ones; `note` tells yourself there why you opened it.
+- In that session, read more around a call with `telegram_group_read` and answer with `telegram_group_reply`; your answer appears under the message that called you. You can only answer messages that called you, and you need not answer every one.
+- Everyone in the group reads what you write there. Each group has its own memory folder, `groups/<platform>-<id>/`.
+
 ## 0.14.0
 
 If you have the `telegram_dm_open` tool, you can now talk with people privately on Telegram. Reading and sending there are free.

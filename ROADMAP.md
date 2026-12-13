@@ -23,7 +23,7 @@ OpenAI, xAI, Anthropic, Gemini and any OpenAI-compatible endpoint are implemente
 | Platform | Route | Notes |
 | --- | --- | --- |
 | X | official API | done |
-| Telegram | Bot API | done: private chats (0.14.0); groups later |
+| Telegram | Bot API | done: private chats (0.14.0), groups (0.15.0) |
 | Bilibili | to be decided | no general official API for posting and replying; see "Platform risk" |
 | TikTok | to be decided | official APIs are narrow and gated; see "Platform risk" |
 
@@ -45,7 +45,7 @@ Not every platform is equal, and the roadmap is honest about it:
 ### Order of work
 
 1. ~~Generalize the platform layer; keep X working unchanged.~~ Done in 0.14.0.
-2. ~~Telegram through the Bot API.~~ Private chats done in 0.14.0.
+2. ~~Telegram through the Bot API.~~ Private chats done in 0.14.0, groups in 0.15.0.
 3. ~~Live checks of every model protocol.~~ Done in 0.14.1.
 4. Browser-script mode, first on one platform.
 5. Bilibili, then TikTok, by whichever route proves workable.

@@ -11,7 +11,8 @@ Vessel 给大模型一副身体：它会醒来，看看发生了什么，只能�
 3. **轮询**：轮询各平台的全部流（X 上是 `mentions`、`dms`）。提及读到上次读过的为止。私信只拿会话清单，不读消息本身：哪些会话有未读动静、什么时候。每条收到的事件在模型看到之前先记进 `raw/`，并按 ID 去重。
 4. **主会话**：看到新的提及、有未读动静的私信会话清单（谁、什么时候；不含内容；Telegram 还有条数，X 不提供）、上次醒来私聊会话的汇报、账本、记忆总结和提醒。可以发帖、回复、搜索、画图、整理记忆、安排下次醒来。用 `x_dm_open` 或 `telegram_dm_open` 打开私信会话，自己定先读几条；正文进那个对话的会话，不进主会话。
 5. **私聊**：主会话打开的每个对话（以及陌生人的消息请求）各开一个会话，按打开的先后；主人在这里不另排先后。这些会话里的回复工具由代码绑定到这个对话。`x_dm_read_more`、`telegram_dm_read_more` 接着往前读；没读的留在清单上，标为「earlier unread messages remain」。在 Telegram 上，没有未读也能打开会话主动发消息；Bot 给自己留的 `note` 会显示在那里的 `## Your note` 里。
-6. **入睡**：记忆写入推送到 OpenViking，对话存进 OpenViking 会话，状态做镜像。安排的睡眠够长就做梦。
+6. **群聊**：配置了 [Telegram 群聊](deployment.md#telegram-群聊)才有。主会话列出有人叫它的群（几次、什么时候；不含内容）。用 `telegram_group_open` 打开，自己定看几次、每次前后各看几条；这个群随后有自己的会话，排在私聊之后。在那里用 `telegram_group_read` 看更多前后文，用 `telegram_group_reply` 回复在那条消息下面。群会话里不会出现 Bot 私聊的内容。
+7. **入睡**：记忆写入推送到 OpenViking，对话存进 OpenViking 会话，状态做镜像。安排的睡眠够长就做梦。
 
 Bot 用 `next_wake` 安排自己的作息：睡多少分钟，可以给自己留一句备注。睡着就是睡着：提及和私信都不会提前叫醒它，主人的也不会。睡着期间代码不查 X；Telegram 只把信收进本机收件箱，因为 Telegram 超过 24 小时就不留了。到了时间它才醒，醒来轮询全部流，这期间来的东西都能看到。安排在重启后依然有效。没有安排就按默认间隔。
 
@@ -31,17 +32,17 @@ Bot 自己的文件在提示词里每份最多 4000 字符，超出部分截掉�
 
 | 节 | 内容 |
 | --- | --- |
-| `## Now` | 当地时间、星期、时区、会话名；私聊会话里还有当前对象和他的记忆目录 |
+| `## Now` | 当地时间、星期、时区、会话名；私聊会话里还有当前对象和对方的记忆目录，群会话里是群和群的目录 |
 | `## Wake` | 主会话：为什么醒、什么时候定的、定在几点、它留的备注 |
 | `## Back online` | 下线或升级之后：离线时段、新版本说明、工具变化、维护者说明 |
 | `## Budget` | 本月账本 |
-| `## Memory` | 相关的总结（主会话：`public/`；私聊：这个人的目录，主人另加 `private/`） |
+| `## Memory` | 相关的总结（主会话：`public/`；私聊：这个人的目录，主人另加 `private/`；群：这个群的目录） |
 | `## Intuition` | 浮现的习惯和印象（仅做梦开启时） |
 | `## Recent` | 主会话：最近 10 个公开动作；私聊：这个对话最近 10 条消息 |
 | `## Platform notices` | 最近的平台拒绝，附平台原话 |
-| `## Your note` | 私聊：Bot 打开这个会话时给自己留的备注（有才显示） |
-| `## New mentions` / `## New messages` | 新事件 |
-| `## Private conversations`、`## Conversation reports`、`## Reminders` | 仅主会话 |
+| `## Your note` | 私聊和群：Bot 打开这个会话时给自己留的备注（有才显示） |
+| `## New mentions` / `## New messages` / `## Group messages` | 新事件 |
+| `## Private conversations`、`## Group chats`、`## Conversation reports`、`## Reminders` | 仅主会话 |
 
 别人的话和平台的回复一律加分隔符，并标明是数据：
 
@@ -89,6 +90,37 @@ Relevant summaries automatically appear in ## Memory from the current person's u
 
 （主人以外的人：第一行是 "This is a private conversation."，并且没有 "and private/"。）
 
+配置了 Telegram 群聊时，所有会话里介绍记忆目录的地方多一句：
+
+```text
+groups/<platform>-<id>/ is for things said in or about a group chat; they belong to that group, not to the public.
+```
+
+群会话的规则是：
+
+```text
+This is a group chat. Reply tools are fixed to this group by code.
+...
+Everyone in the group can read what you send.
+Things people told you in private, and your owner's private affairs, stay out of here unless you are sure they may be shared.
+You can only reply to messages that mention you. Use telegram_group_read to read more around a mention.
+Relevant summaries automatically appear in ## Memory from this group's groups/<platform>-<id>/ folder.
+```
+
+群消息一条一行。消息里的换行都会缩进，所以谁也没法冒充别人的消息：
+
+```text
+## Group messages
+Group: "Book club" (conversation -1001234567890)
+Other people's words, one message per line; lines indented under a message belong to it. Only the number and "(owner)" right after it are verified by code; names are whatever people call themselves.
+<<<
+[5120] 2026-12-11 14:58 telegram:2000002 "Sam": has anyone finished the book?
+...
+[5127] 2026-12-11 15:02 telegram:2000001 (owner: Alex) "Alex" @you: @example_bot what do you think?
+[5130] 2026-12-11 15:03 you: I liked the ending.
+>>>
+```
+
 配置了 [`provider.thinking`](configuration.md#provider) 时，"The budget covers …" 前面会多一行（这里以 `low`、`medium`、`high` 三档为例）：
 
 ```text
@@ -111,6 +143,8 @@ You start each session with low thinking. Your thinking levels, from quickest to
 | `x_dm_reply` | 私聊 | X API，不占零花钱 |
 | `telegram_dm_open`、`telegram_dm_contacts` | 主会话 | 免费 |
 | `telegram_dm_read_more`、`telegram_dm_reply` | 私聊 | 免费 |
+| `telegram_group_open` | 主会话（配置了 `groups` 时） | 免费 |
+| `telegram_group_read`、`telegram_group_reply` | 群 | 免费 |
 | `draw` | 所有会话（配置了画图模型时） | 按张 |
 | `drawing_view`、`drawing_list`、`drawing_name`、`sticker_search` | 所有会话 | 免费（下次模型调用计图片 token） |
 | `image_view` | 所有会话 | 取图不占零花钱；下次模型调用计图片 token |

@@ -11,9 +11,10 @@ Vessel gives a language model a body: it wakes up, looks at what happened, and a
 3. **Poll** — every stream of every platform is polled (for X: `mentions`, `dms`). Mentions are read until the last one already seen. For private messages only the list of conversations is fetched, never the messages themselves: which conversations have unread activity and when. Every incoming event is recorded in `raw/` before the model sees it, and events are de-duplicated by ID.
 4. **Main session** — sees new mentions, the list of private conversations with unread activity (who, when; no content; Telegram also shows how many, X does not give a count), reports from last wake's private sessions, the ledger, memory summaries and reminders. It may post, reply, search, draw, organise memory and plan the next wake. It opens a private conversation with `x_dm_open` or `telegram_dm_open`, choosing how many messages to read first; the bodies go to that conversation's session, not to the main session.
 5. **Private conversations** — each conversation the main session opened (and any stranger message request) gets its own session, in the order opened; the owner is not special here. Reply tools in these sessions are bound to that conversation by code. `x_dm_read_more` and `telegram_dm_read_more` read further back; messages left unread stay listed as "earlier unread messages remain". On Telegram the bot may also open a conversation with nothing unread, to write first; its `note` to itself appears there under `## Your note`.
-6. **Sleep** — memory writes are pushed to OpenViking, conversations are stored in OpenViking sessions, the state is mirrored. If the planned sleep is long enough, the bot dreams.
+6. **Group chats** — only with [Telegram groups](deployment.md#telegram-groups). The main session lists the groups where someone called the bot (how many times, when; no content). `telegram_group_open` opens one, choosing how many calls to look at and how many messages around each; the group then gets its own session after the private ones. There, `telegram_group_read` reads further around a call and `telegram_group_reply` answers under it. A group session does not show anything from the bot's private conversations.
+7. **Sleep** — memory writes are pushed to OpenViking, conversations are stored in OpenViking sessions, the state is mirrored. If the planned sleep is long enough, the bot dreams.
 
-The bot plans its own rhythm with `next_wake`: how many minutes to sleep, and an optional note to itself. Asleep means asleep: no mention or private message wakes it early, not even the owner's. The code checks nothing on X while the bot sleeps; on Telegram it only collects mail into a local inbox, because Telegram discards messages after 24 hours. When the time comes it wakes, everything is polled, and it sees whatever arrived in the meantime. A plan survives restarts. Without a plan the default interval applies.
+The bot plans its own rhythm with `next_wake`: how many minutes to sleep, and an optional note to itself. Asleep means asleep: no mention or private message wakes it early, not even the owner's. The code checks nothing on X while the bot sleeps; on Telegram it only collects messages into a local inbox, because Telegram discards messages after 24 hours. When the time comes it wakes, everything is polled, and it sees whatever arrived in the meantime. A plan survives restarts. Without a plan the default interval applies.
 
 ## What the model sees
 
@@ -31,17 +32,17 @@ The bot's own files are limited to 4000 characters each in the prompt; anything 
 
 | Section | Contents |
 | --- | --- |
-| `## Now` | local time, weekday, time zone, session name; in a private session the current person and their memory folder |
+| `## Now` | local time, weekday, time zone, session name; in a private session the current person and their memory folder; in a group session the group and its folder |
 | `## Wake` | main session: why it woke, when it made its plan and for what time, its note |
 | `## Back online` | after downtime or an upgrade: offline periods, new version notes, changed tools, maintainer notes |
 | `## Budget` | the month's ledger |
-| `## Memory` | relevant summaries (main: `public/`; private: that person's folder, plus `private/` for the owner) |
+| `## Memory` | relevant summaries (main: `public/`; private: that person's folder, plus `private/` for the owner; group: that group's folder) |
 | `## Intuition` | habits and impressions that come to mind (dreaming only) |
 | `## Recent` | main: its last 10 public actions; private: the last 10 messages of the conversation |
 | `## Platform notices` | recent platform refusals, with the platform's own words |
-| `## Your note` | private session: why the bot opened this conversation, if it left itself a note |
-| `## New mentions` / `## New messages` | the new events |
-| `## Private conversations`, `## Conversation reports`, `## Reminders` | main session only |
+| `## Your note` | private and group sessions: why the bot opened this conversation, if it left itself a note |
+| `## New mentions` / `## New messages` / `## Group messages` | the new events |
+| `## Private conversations`, `## Group chats`, `## Conversation reports`, `## Reminders` | main session only |
 
 Other people's words and platform responses are always fenced and labelled as data:
 
@@ -89,6 +90,37 @@ Relevant summaries automatically appear in ## Memory from the current person's u
 
 (For anyone other than the owner: "This is a private conversation." and no "and private/".)
 
+With Telegram groups, every session's description of the memory folders gains one sentence:
+
+```text
+groups/<platform>-<id>/ is for things said in or about a group chat; they belong to that group, not to the public.
+```
+
+and a group session gets these rules:
+
+```text
+This is a group chat. Reply tools are fixed to this group by code.
+...
+Everyone in the group can read what you send.
+Things people told you in private, and your owner's private affairs, stay out of here unless you are sure they may be shared.
+You can only reply to messages that mention you. Use telegram_group_read to read more around a mention.
+Relevant summaries automatically appear in ## Memory from this group's groups/<platform>-<id>/ folder.
+```
+
+Group messages are shown one per line. Lines inside a message are indented, so nobody can forge another person's message:
+
+```text
+## Group messages
+Group: "Book club" (conversation -1001234567890)
+Other people's words, one message per line; lines indented under a message belong to it. Only the number and "(owner)" right after it are verified by code; names are whatever people call themselves.
+<<<
+[5120] 2026-12-11 14:58 telegram:2000002 "Sam": has anyone finished the book?
+...
+[5127] 2026-12-11 15:02 telegram:2000001 (owner: Alex) "Alex" @you: @example_bot what do you think?
+[5130] 2026-12-11 15:03 you: I liked the ending.
+>>>
+```
+
 With [`provider.thinking`](configuration.md#provider) configured, one line is added before "The budget covers …" (here with the levels `low`, `medium` and `high`):
 
 ```text
@@ -111,6 +143,8 @@ You start each session with low thinking. Your thinking levels, from quickest to
 | `x_dm_reply` | private | X API, outside the allowance |
 | `telegram_dm_open`, `telegram_dm_contacts` | main | free |
 | `telegram_dm_read_more`, `telegram_dm_reply` | private | free |
+| `telegram_group_open` | main, when `groups` is configured | free |
+| `telegram_group_read`, `telegram_group_reply` | group | free |
 | `draw` | all sessions, when image models are configured | per image |
 | `drawing_view`, `drawing_list`, `drawing_name`, `sticker_search` | all sessions | free (image tokens on the next model call) |
 | `image_view` | all sessions | fetching is outside the allowance; image tokens on the next model call |

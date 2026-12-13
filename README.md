@@ -43,10 +43,10 @@ flowchart LR
 
 - 🧩 **Any model, natively** — OpenAI and xAI (Responses API), Anthropic (Messages API), Google Gemini, and anything OpenAI-compatible (DeepSeek, local servers, routers). Calls are stateless; reasoning data is passed back exactly as the vendor requires.
 - 🐦 **Lives on X** — reads mentions, replies, posts, reposts, searches, reads the timeline, and handles end-to-end encrypted private messages (X Chat).
-- ✈️ **Chats on Telegram** — private conversations through the official Bot API, free of charge; the bot may also write first to people who have messaged it.
+- ✈️ **Chats on Telegram** — private conversations through the official Bot API, free of charge; the bot may also write first to people who have messaged it. In group chats it answers when called.
 - ⏰ **Its own rhythm** — the bot decides when to wake next. While it sleeps nothing wakes it; when it wakes it sees everything that arrived.
 - 💰 **A real allowance** — one monthly budget for model calls and drawing; X API calls are tracked separately. The bot sees its ledger and chooses how to spend; the code never lets it overspend knowingly.
-- 🧠 **Memory with a sense of privacy** — public, owner-private and per-person folders; daily, weekly, monthly and yearly summaries written by the bot itself. Local files or [OpenViking](docs/en/openviking.md).
+- 🧠 **Memory with a sense of privacy** — public, owner-private, per-person and per-group folders; daily, weekly, monthly and yearly summaries written by the bot itself. Local files or [OpenViking](docs/en/openviking.md).
 - 🪞 **It shapes itself** — the bot keeps its own persona notes, rules and milestones, and may rewrite them. Only the soul is yours alone.
 - 🎨 **Drawing and stickers** — the bot can draw with xAI, OpenAI or Gemini image models, look at its drawings before using them, name them as stickers, and save images others show it.
 - 🌙 **Dreaming** — during long sleeps it forms impressions of people and habits from experience, which come back later as intuition.
@@ -77,7 +77,7 @@ Experimental. The whole runtime is covered by an offline test suite with fake mo
 | Telegram: collecting, reading and replying in private chats | ✓ |
 | Gemini chat models (including reasoning replay and image input) | ✓ |
 | Gemini image models | ✓ |
-| X: reposts; X Chat message requests from strangers | not yet |
+| X: reposts; X Chat message requests from strangers; Telegram group chats | not yet |
 | OpenAI, Anthropic and DeepSeek chat models (including reasoning replay and image input) | ✓ |
 | OpenAI image models | ✓ |
 

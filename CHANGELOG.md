@@ -4,6 +4,20 @@ Configuration changes that need action are marked **Config**. What the bot itsel
 
 需要你改配置的变化标为 **配置**。升级后告诉 Bot 本身的内容见 [UPDATES.md](UPDATES.md)。
 
+## 0.15.0 — 2026-12-11
+
+### English
+
+- **Telegram groups**: the bot can now take part in group chats. It answers when someone mentions it or replies to it, and chooses how much of the conversation around the mention to read. List the groups under `adapters.telegram.groups`; without it nothing changes. Not yet checked in a real group. See [Telegram groups](docs/en/deployment.md#telegram-groups).
+- Each group has its own session and memory folder. Nothing from private conversations is shown there automatically, and only the messages the bot opened reach the model or its memory.
+- `vessel check` verifies the listed groups and prints the IDs of other groups the bot is in.
+
+### 中文
+
+- **Telegram 群聊**：Bot 现在能进群聊天了。有人 @ 它或者回复它，它就能看到，前后文看多少由它自己定。在 `adapters.telegram.groups` 里列出要参加的群；不写就和以前一样。还没在真实的群里试过。见 [Telegram 群聊](docs/zh-CN/deployment.md#telegram-群聊)。
+- 每个群有自己的会话和记忆目录。私聊的内容不会自动出现在群里；只有 Bot 打开看过的消息才会发给模型、存进记忆。
+- `vessel check` 会核对列出来的群，也会打印 Bot 所在的其他群的群号。
+
 ## 0.14.1 — 2026-12-11
 
 ### English

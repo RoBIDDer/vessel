@@ -80,7 +80,7 @@ The deployment folder is mounted (not the single file) because `secrets.env` is 
 ### Telegram
 
 1. In Telegram, open **@BotFather** (that exact username, with the blue check mark), send `/newbot` and follow the questions. Each Vessel bot needs a Telegram bot of its own: only one program at a time may collect messages for a token.
-2. Optional but recommended: send `/setjoingroups` and choose *Disable*; Vessel handles private chats only.
+2. If the bot will not be in any group, send `/setjoingroups` and choose *Disable*. Otherwise see [Telegram groups](#telegram-groups).
 3. Put the token in `secrets.env` as `TELEGRAM_BOT_TOKEN`. Whoever holds it can act as the bot; if it leaks, send `/revoke` to @BotFather.
 4. Add the `telegram` adapter to `instance.yaml` ([configuration](configuration.md#telegram)), re-import the instance and restart.
 5. Send your bot a message, then put your own numeric ID under `owner.telegram`. Your ID is in `data/telegram_inbox.json` after the next collection.
@@ -90,6 +90,22 @@ Good to know:
 - Telegram chats with bots are not end-to-end encrypted.
 - Anyone can write to the bot; it decides whom to answer. It cannot write first to someone who has never messaged it.
 - If Vessel is stopped for more than 24 hours, older uncollected messages are gone.
+
+### Telegram groups
+
+Optional. In a group, people call the bot by mentioning it (`@your_bot`) or replying to one of its messages. The bot does not wake for this: it sees the mention at its next wake, reads as much of the surrounding conversation as it wants (up to 100 messages before and after) and replies under the mention. It does not speak unless called.
+
+1. Send `/setprivacy` to @BotFather and choose *Disable*. Otherwise Telegram shows the bot only the messages that call it, without the conversation around them.
+2. Add the bot to the group. If it was already there, remove it and add it again; the privacy change takes effect only then.
+3. Find the group's ID: after the next collection (10 minutes by default), `vessel check --skip-model` prints `also seen in group -100… "Name"`.
+4. Put the ID under [`adapters.telegram.groups`](configuration.md#telegram), re-import the instance and restart.
+5. Recommended: send `/setjoingroups` and choose *Disable* so that strangers cannot add the bot to more groups.
+
+Good to know:
+
+- Tell the group that a bot is reading along. Messages of listed groups are kept on your machine for 7 days. Only what the bot actually opens is sent to the model and archived in its memory, under `groups/telegram-<id>/`.
+- Collecting costs nothing. What the bot reads counts toward its allowance like any other conversation, and a busy group can use it up.
+- Bots do not see each other's messages on Telegram.
 
 ## 6. Check
 
@@ -102,7 +118,7 @@ docker compose run --rm bot python -m vessel check --data /data
 - **model** — a tool call and its replay, which verifies native reasoning data round-trips, then a 64×64 test image to verify image input; with `provider.thinking` configured, every level is called once;
 - **memory** — writes `public/vessel-check.md`, reads it back, lists and searches;
 - **X** — confirms the token belongs to `account_id`;
-- **Telegram** — confirms the token works and no webhook is set;
+- **Telegram** — confirms the token works and no webhook is set; for each listed group, that the bot is a member and may speak;
 - **drawing** — only with `--draw`: one image per configured model.
 
 Skip parts with `--skip-model`, `--skip-replay`, `--skip-image`, `--skip-memory` or `--skip-platform`. The exit code is 0 when everything passed, 1 when a check failed and 2 when a secret is missing.
@@ -133,6 +149,7 @@ Logs are one line per event, such as `action=heartbeat new_events=1 sessions=1 t
 | `state.json` | budget, schedule, cursors, reminders (0600) |
 | `x_tokens.json` | X OAuth tokens (0600); never uploaded |
 | `telegram_inbox.json` | unread Telegram messages (0600); never uploaded |
+| `telegram_groups.json` | recent messages of listed Telegram groups (0600); never uploaded |
 | `raw/` | append-only records of everything received and sent |
 | `memory-cache.json` | memory writes not yet confirmed in OpenViking |
 | `media/` | drawings, saved images and sticker cards |
@@ -145,7 +162,7 @@ Back up the data folder. In OpenViking mode the state is also mirrored to `<root
 
 ## Moving to another machine (OpenViking mode)
 
-Stop the bot on the old machine, then start it on the new one with an empty data folder; the state comes from the mirror. Copy `x_tokens.json` (or run `x-auth` again), and `telegram_inbox.json` to keep unread Telegram messages. If the old machine was not stopped cleanly and the bot is still within its scheduled wake window, the new machine refuses to start; add `--takeover` once you are sure the old one is gone. A machine that sees a newer mirror from another machine stops by itself.
+Stop the bot on the old machine, then start it on the new one with an empty data folder; the state comes from the mirror. Copy `x_tokens.json` (or run `x-auth` again), and `telegram_inbox.json` and `telegram_groups.json` to keep unread Telegram messages. If the old machine was not stopped cleanly and the bot is still within its scheduled wake window, the new machine refuses to start; add `--takeover` once you are sure the old one is gone. A machine that sees a newer mirror from another machine stops by itself.
 
 ## Upgrading
 
