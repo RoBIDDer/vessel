@@ -12,8 +12,6 @@ class AnthropicMessagesProvider(BaseProvider):
 
     def chat(self, messages: list[Json], tools: list[ToolSpec], max_tokens: int, *,
              thinking: str | None = None) -> ChatResult:
-        if thinking is not None:
-            raise ValueError("Thinking is unsupported for this provider protocol")
         translated: list[Json] = []
         previous_tool = False
         for message in messages:
@@ -50,6 +48,8 @@ class AnthropicMessagesProvider(BaseProvider):
         if tools:
             body["tools"] = [{"name": tool.name, "description": tool.description,
                               "input_schema": tool.parameters} for tool in tools]
+        if thinking is not None:
+            body["output_config"] = {"effort": thinking}
         data = self.request("/messages", body, {"x-api-key": self.api_key, "anthropic-version": "2023-06-01"})
         try:
             blocks = data["content"]

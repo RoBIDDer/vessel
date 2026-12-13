@@ -14,7 +14,10 @@ from vessel.types import Json
 
 
 @pytest.mark.parametrize("vendor,protocol", [("fake", None), ("openai", None), ("xai", None),
-    ("google", None), ("other", "openai_responses"), ("other", "gemini"), ("anthropic", "gemini")])
+    ("google", None), ("anthropic", None), ("deepseek", None), ("other", None), ("openrouter", None),
+    ("other", "openai_responses"), ("other", "gemini"), ("other", "anthropic_messages"),
+    ("other", "openai_chat"), ("anthropic", "gemini"), ("openai", "openai_chat"),
+    ("google", "anthropic_messages")])
 @pytest.mark.parametrize("limits", [None, {}, {"high": 64}, {"medium": 128}, {"low": 96, "medium": 128, "high": 256}])
 def test_thinking_defaults_and_explicit_limits(vendor: str, protocol: str | None, limits: Json | None) -> None:
     value = settings(protocol or "openai_responses", vendor)
@@ -52,17 +55,10 @@ def test_legacy_keys_are_unknown(key: str, value: object, with_levels: bool) -> 
         provider_config({"vendor": "fake", "thinking": thinking})
 
 
-@pytest.mark.parametrize("vendor,protocol", [("other", "openai_chat"), ("openai", "openai_chat"),
-    ("google", "anthropic_messages"), ("other", "anthropic_messages"), ("anthropic", None),
-    ("other", None), ("openrouter", None)])
-def test_unsupported_explicit_and_default_protocols(vendor: str, protocol: str | None) -> None:
-    value = settings(protocol or "openai_chat", vendor)
-    if protocol is None:
-        del value["protocol"]
-    # Existing configurations remain accepted until thinking is requested.
-    assert "thinking" not in provider_config(value)
-    with pytest.raises(ConfigError, match="unsupported"):
-        provider_config({**value, "thinking": {"levels": ["low", "high"]}})
+def test_fake_thinking_still_needs_no_connection_settings() -> None:
+    assert provider_config({"vendor": "fake", "thinking": {"levels": ["minimal", "xhigh"]}}) == {
+        "vendor": "fake", "max_tokens": 1024, "timeout_seconds": 60,
+        "thinking": {"levels": ["minimal", "xhigh"], "max_tokens": {"minimal": 1024, "xhigh": 1024}}}
 
 
 def test_config_loader_accepts_thinking_and_retains_old_shape(tmp_path: Path) -> None:

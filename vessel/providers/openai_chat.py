@@ -11,8 +11,6 @@ class OpenAIChatProvider(BaseProvider):
 
     def chat(self, messages: list[Json], tools: list[ToolSpec], max_tokens: int, *,
              thinking: str | None = None) -> ChatResult:
-        if thinking is not None:
-            raise ValueError("Thinking is unsupported for this provider protocol")
         translated: list[Json] = []
         for message in messages:
             role = message["role"]
@@ -35,6 +33,8 @@ class OpenAIChatProvider(BaseProvider):
         if tools:
             body["tools"] = [{"type": "function", "function": {"name": tool.name,
                               "description": tool.description, "parameters": tool.parameters}} for tool in tools]
+        if thinking is not None:
+            body["reasoning_effort"] = thinking
         data = self.request("/chat/completions", body)
         try:
             message = data["choices"][0]["message"]

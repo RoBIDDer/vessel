@@ -276,9 +276,6 @@ def provider_config(value: Any) -> Json:
         if any(limit < value["max_tokens"] for limit in tokens.values()):
             raise ConfigError("Thinking max_tokens must not be smaller than provider.max_tokens")
         thinking = {"levels": list(levels), "max_tokens": tokens}
-        protocol = value.get("protocol", VENDOR_PROTOCOLS.get(vendor, "openai_chat"))
-        if vendor != "fake" and protocol not in {"openai_responses", "gemini"}:
-            raise ConfigError("Thinking is unsupported for this provider protocol")
         value["thinking"] = thinking
     if vendor != "fake":
         table(value, set(value), {"base_url", "model", "api_key_env", "prices"}, "provider")

@@ -13,7 +13,7 @@ from tests.conftest import NOW
 from tests.fakes import FakeProvider
 from tests.fakes.transport import FakeTransport, response
 from tests.test_check import check_payload
-from tests.test_providers import FICTIONAL_KEY, settings
+from tests.test_providers import FICTIONAL_KEY, PROTOCOLS, settings
 from tests.test_thinking_sessions import TokenCostProvider, thinking_config
 from vessel.config import InstanceConfig, provider_config
 from vessel.providers import build_provider
@@ -29,7 +29,7 @@ def echo() -> ChatResult:
                       provider_state={"protocol": "example", "data": [{"signature": "opaque-example"}]})
 
 
-@pytest.mark.parametrize("protocol", ["openai_responses", "gemini"])
+@pytest.mark.parametrize("protocol", PROTOCOLS)
 @pytest.mark.parametrize("mode", ["replay", "no_tool", "skip"])
 def test_check_switches_levels_replays_native_state_and_uses_first_level_vision(tmp_path: Path,
                                                                             monkeypatch: pytest.MonkeyPatch,
@@ -37,6 +37,8 @@ def test_check_switches_levels_replays_native_state_and_uses_first_level_vision(
                                                                             config: InstanceConfig, protocol: str,
                                                                             mode: str) -> None:
     first = check_payload(protocol, tool=mode == "replay")
+    if protocol == "openai_chat":
+        first["choices"][0]["message"]["reasoning_content"] = "Unchanged reasoning\n原样"
     transport = FakeTransport([response(first), *[response(check_payload(protocol, tool=False)) for _ in range(4)]])
     selected = replace(config, provider=provider_config({**settings(protocol), "max_tokens": 64,
         "thinking": {"levels": ["low", "medium", "high", "xhigh"],
@@ -60,7 +62,7 @@ def test_check_switches_levels_replays_native_state_and_uses_first_level_vision(
             assert bodies[1]["input"] == [{"role": "user", "content": "ping"}]
         assert all(body["input"] == [{"role": "user", "content": "ping"}] for body in bodies[2:-1])
         assert bodies[-1]["input"][0]["content"][-1]["type"] == "input_image"
-    else:
+    elif protocol == "gemini":
         assert [body["generationConfig"] for body in bodies] == [
             {"maxOutputTokens": tokens[level], "thinkingConfig": {"thinkingLevel": level}}
             for level in [*levels, "low"]]
@@ -71,6 +73,29 @@ def test_check_switches_levels_replays_native_state_and_uses_first_level_vision(
             assert bodies[1]["contents"] == [{"role": "user", "parts": [{"text": "ping"}]}]
         assert all(body["contents"] == [{"role": "user", "parts": [{"text": "ping"}]}] for body in bodies[2:-1])
         assert "inline_data" in bodies[-1]["contents"][0]["parts"][-1]
+    elif protocol == "anthropic_messages":
+        assert [body["output_config"] for body in bodies] == [{"effort": level} for level in [*levels, "low"]]
+        assert [body["max_tokens"] for body in bodies] == [tokens[level] for level in [*levels, "low"]]
+        assert all("thinking" not in body for body in bodies)
+        if mode == "replay":
+            assert bodies[1]["messages"][1]["content"] == first["content"]
+            tool = bodies[1]["messages"][-1]["content"][0]
+            assert tool["tool_use_id"] == "c1" and json.loads(tool["content"]) == {"echo": "ok"}
+        else:
+            assert bodies[1]["messages"] == [{"role": "user", "content": "ping"}]
+        assert all(body["messages"] == [{"role": "user", "content": "ping"}] for body in bodies[2:-1])
+        assert bodies[-1]["messages"][0]["content"][-1]["type"] == "image"
+    else:
+        assert [body["reasoning_effort"] for body in bodies] == [*levels, "low"]
+        assert [body["max_tokens"] for body in bodies] == [tokens[level] for level in [*levels, "low"]]
+        if mode == "replay":
+            assert bodies[1]["messages"][2]["reasoning_content"] == first["choices"][0]["message"]["reasoning_content"]
+            tool = bodies[1]["messages"][-1]
+            assert tool["tool_call_id"] == "c1" and json.loads(tool["content"]) == {"echo": "ok"}
+        else:
+            assert bodies[1]["messages"][1:] == [{"role": "user", "content": "ping"}]
+        assert all(body["messages"][1:] == [{"role": "user", "content": "ping"}] for body in bodies[2:-1])
+        assert bodies[-1]["messages"][1]["content"][-1]["type"] == "image_url"
     assert ("tools" in bodies[0]) == (mode != "skip")
     assert ("tools" in bodies[1]) == (mode == "replay") and all("tools" not in body for body in bodies[2:])
     assert costs(tmp_path) == [0.01 if mode == "replay" else 0.02, 0.02, 0.02, 0.02, 0.02]
@@ -80,7 +105,8 @@ def test_check_switches_levels_replays_native_state_and_uses_first_level_vision(
     expected = {"replay": "Replay: passed", "no_tool": "Replay: not verified (the model made no tool call)", "skip": "Replay: skipped"}
     assert expected[mode] in output and "Image input: passed" in output
     assert ("Replay: passed" in output) == (mode == "replay")
-    assert all(marker not in output for marker in (FICTIONAL_KEY, "opaque-example", "example-signature", "hidden example"))
+    assert all(marker not in output for marker in (
+        FICTIONAL_KEY, "opaque-example", "example-signature", "hidden example", "Unchanged reasoning", "原样"))
     assert not (tmp_path / "state.json").exists()
 
 
