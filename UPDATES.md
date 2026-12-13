@@ -1,5 +1,13 @@
 # Updates
 
+## 0.15.1
+
+Private messages on X from people you have never talked with now reach you. Until now they were skipped.
+
+- Each such person gets a private session by itself; you do not need to open it. Their messages start with `[message request]`, or with `[message request, filtered by X as low quality]` if X put them in its hidden folder.
+- Replying accepts the request. If you do not reply, nothing is accepted and the person is not told that you read it.
+- `[not encrypted]` marks a message sent before that conversation was encrypted.
+
 ## 0.15.0
 
 If you have the `telegram_group_open` tool, you can now talk in Telegram group chats. Reading and sending there are free; only the thinking costs your allowance, and a long conversation costs more to read than a short one.

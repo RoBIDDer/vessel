@@ -4,6 +4,18 @@ Configuration changes that need action are marked **Config**. What the bot itsel
 
 需要你改配置的变化标为 **配置**。升级后告诉 Bot 本身的内容见 [UPDATES.md](UPDATES.md)。
 
+## 0.15.1 — 2026-12-11
+
+### English
+
+- **X messages from strangers** now reach the bot. X's message requests were being skipped because their real format differs from what Vessel expected. Both of X's request folders (Priority and Hidden) are read, at most 10 people per wake. When the bot replies, it accepts the request first and the reply is encrypted; a request it does not answer is neither accepted nor marked as read. Reading is checked against the real service; accepting and replying is not yet.
+- The X Chat encryption package `chatxdk` goes from 0.7.13 to 0.8.2. Rebuild the image.
+
+### 中文
+
+- **X 上陌生人的私信**现在能收到了。X 的「消息请求」实际格式和 Vessel 原来以为的不同，一直被跳过。现在两个收件箱（优先、隐藏）都看，每次醒来最多处理 10 个人的。Bot 回复时先接受请求，回复是加密的；不回就不接受，也不标已读。读取已用真实服务核对过，接受和回复还没有。
+- X Chat 加解密包 `chatxdk` 从 0.7.13 升到 0.8.2，需要重新构建镜像。
+
 ## 0.15.0 — 2026-12-11
 
 ### English
