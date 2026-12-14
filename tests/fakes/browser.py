@@ -7,13 +7,14 @@ from collections import deque
 import hashlib
 import json
 import struct
+from typing import Callable
 
 from tests.conftest import NOW
 from tests.fakes.clock import EventClock
 from tests.fakes.transport import FakeTransport
 from vessel.adapters.x import browser_selectors as selectors
 from vessel.adapters.x.browser_adapter import XBrowserAdapter
-from vessel.browser.types import CapturedResponse, PageSnapshot
+from vessel.browser.types import BrowserStep, CapturedResponse, PageSnapshot
 from vessel.types import Json
 
 ACCOUNT = "1000002"
@@ -26,8 +27,10 @@ IMAGE = {"id_str": "3000001", "media_url_https": PHOTO, "type": "photo", "origin
 
 
 class FakeBrowserDriver:
-    def __init__(self, pages: list[PageSnapshot | Exception]) -> None:
+    def __init__(self, pages: list[PageSnapshot | Exception], *, preflights: tuple[PageSnapshot, ...] = ()) -> None:
         self.pages = deque(pages)
+        self.preflights = deque(preflights)
+        self.executed: list[BrowserStep] = []
         self.calls: list[Json] = []
         self.closed = False
 
@@ -38,6 +41,26 @@ class FakeBrowserDriver:
         if self.closed or not self.pages:
             raise AssertionError("Unexpected browser operation")
         result = self.pages.popleft()
+        if isinstance(result, Exception):
+            raise result
+        return result
+
+    def run_steps(self, url: str, steps: tuple[BrowserStep, ...], *,
+                  wait_patterns: tuple[str, ...] = (), timeout_seconds: float = 30.0,
+                  capture_patterns: tuple[str, ...] = (),
+                  preflight: Callable[[PageSnapshot], None] | None = None) -> PageSnapshot:
+        self.calls.append({"url": url, "steps": steps, "wait_patterns": wait_patterns,
+                           "timeout_seconds": timeout_seconds, "capture_patterns": capture_patterns})
+        if self.closed or not self.pages:
+            raise AssertionError("Unexpected scripted browser operation")
+        result = self.pages.popleft()
+        preliminary = self.preflights.popleft() if self.preflights else (
+            result if isinstance(result, PageSnapshot) else snapshot(url=url))
+        if preflight is not None:
+            preflight(preliminary)
+        if isinstance(result, Exception) and not getattr(result, "committed", False):
+            raise result
+        self.executed.extend(steps)
         if isinstance(result, Exception):
             raise result
         return result
@@ -113,8 +136,12 @@ class FakeCdpSocket:
         self.controls: list[tuple[int, bytes]] = []
         self.calls: list[Json] = []
         self.before_reply: dict[str, list[Json | bytes]] = {}
+        self.after_release: deque[list[Json]] = deque()
         self.after_navigation: list[Json] = []
         self.load_event: str | None = "Page.domContentEventFired"
+        self.point: Json | None = {"x": 12.5, "y": 30}
+        self.cookies = dict(COOKIES)
+        self.navigation: Json = {}
         self.fail: str | None = None
         self.no_reply: str | None = None
         self.page = {"url": selectors.HOME_URL, "title": "Home", "text": "a" * 9000, "html": "b" * 17000}
@@ -207,6 +234,9 @@ class FakeCdpSocket:
             self.incoming.extend(server_frame(json.dumps(item).encode()) for item in self.after_navigation)
             if self.load_event:
                 self.incoming.append(server_frame(json.dumps(event(self.load_event)).encode()))
+        if (method == "Input.dispatchMouseEvent" and command["params"]["type"] == "mouseReleased"
+                and self.after_release):
+            self.incoming.extend(server_frame(json.dumps(item).encode()) for item in self.after_release.popleft())
 
     def _result(self, command: Json) -> Json | None:
         match command["method"]:
@@ -214,10 +244,17 @@ class FakeCdpSocket:
                 return {"targetId": "temporary"}
             case "Target.attachToTarget":
                 return {"sessionId": "our-session"}
+            case "Page.navigate":
+                return self.navigation
             case "Runtime.evaluate":
+                expression = command["params"]["expression"]
+                if "scrollIntoView" in expression:
+                    return {"result": {"value": self.point}}
+                if "new DataTransfer()" in expression:
+                    return {"result": {"value": True}}
                 return {"result": {"value": self.page}}
             case "Network.getCookies":
-                return {"cookies": [{"name": key, "value": value} for key, value in COOKIES.items()]}
+                return {"cookies": [{"name": key, "value": value} for key, value in self.cookies.items()]}
             case "Network.getResponseBody":
                 return self.bodies[command["params"]["requestId"]]
             case _:

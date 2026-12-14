@@ -37,7 +37,7 @@ from vessel.adapters.x.browser_parse import extract_account_id, parse_tweets
 from vessel.browser import CdpDriver, cdp_driver
 from vessel.browser.cdp_driver import MAX_BODY
 from vessel.browser.session import PacedBrowser, check_block, redact_secrets
-from vessel.browser.types import BrowserError, CapturedResponse, PageSnapshot
+from vessel.browser.types import BrowserError, BrowserFile, BrowserStep, CapturedResponse, PageSnapshot
 from vessel.config import ConfigError, InstanceConfig, adapter_config, cdp_endpoint
 from vessel.core.prompt import quoted
 from vessel.http import HttpResponse, TransportError
@@ -67,10 +67,11 @@ def test_api_default_and_explicit_mode(tmp_path: Path, monkeypatch: pytest.Monke
 
 def test_browser_settings_and_factory_without_credentials(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     assert adapter_config("x", SETTINGS) == {
-        **SETTINGS, "max_operations_per_wake": 30, "min_interval_seconds": 3.0, "pause_hours": 12.0,
+        **SETTINGS, "max_operations_per_wake": None, "min_interval_seconds": 3.0, "pause_hours": 2.0,
+        "allow_writes": True,
         "timeout_seconds": 30.0, "enabled": True,
     }
-    custom = {**SETTINGS, "enabled": False, "timeout_seconds": 0.25, "pause_hours": 1.5,
+    custom = {**SETTINGS, "enabled": False, "allow_writes": False, "timeout_seconds": 0.25, "pause_hours": 1.5,
               "max_operations_per_wake": 100, "min_interval_seconds": 60}
     assert adapter_config("x", custom) == custom
     with pytest.raises(ConfigError, match="X adapter name must be x"):
@@ -114,7 +115,8 @@ def test_cdp_rejects_unsafe_and_malformed_endpoints(url: object) -> None:
 @pytest.mark.parametrize("change", [
     {key: value} for key, invalid in {
         "max_operations_per_wake": (0, 101, 1.5, True, "2"), "min_interval_seconds": (0.9, 60.1, True, "1"),
-        "pause_hours": (0, 169, False, float("nan")), "timeout_seconds": (-1, 0, False, float("inf")),
+        "pause_hours": (0, 0.1, 169, False, float("nan")), "timeout_seconds": (-1, 0, False, float("inf")),
+        "allow_writes": (None, 1, 0, "true"),
         "account_id": (1000002, True, "", "1x", " 123", "\u0661"), "enabled": (1, None),
     }.items() for value in invalid
 ] + [{key: "EXAMPLE_SETTING"} for key in (
@@ -128,7 +130,7 @@ def test_invalid_browser_settings(change: Json) -> None:
 
 def test_version_and_stdlib_browser_dependencies() -> None:
     metadata = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]
-    assert metadata["version"] == __version__ == "0.18.0"
+    assert metadata["version"] == __version__ == "0.19.0"
     assert all("playwright" not in name.lower() for name in metadata["dependencies"])
     assert "browser" not in metadata.get("optional-dependencies", {})
 
@@ -144,7 +146,7 @@ def cdp(monkeypatch: pytest.MonkeyPatch) -> SimpleNamespace:
     monkeypatch.setattr("urllib.request.OpenerDirector.open", discovery)
     monkeypatch.setattr(cdp_driver, "socket", SimpleNamespace(create_connection=connect))
     monkeypatch.setattr(cdp_driver, "ssl", SimpleNamespace(create_default_context=lambda: tls))
-    monkeypatch.setattr(cdp_driver, "time", SimpleNamespace(monotonic=sock.clock.now))
+    monkeypatch.setattr(cdp_driver, "time", SimpleNamespace(monotonic=sock.clock.now, sleep=sock.clock.sleep))
     return SimpleNamespace(sock=sock, discovery=discovery, connect=connect, tls=tls,
                            driver=CdpDriver(SETTINGS["cdp_url"]))
 
@@ -548,7 +550,7 @@ def test_heartbeat_archives_mention_before_prompt_and_never_advertises_writes_or
     post["quoted_status_result"] = {"result": tweet("42", full_text="Quoted text")}
     page = mentions(post, tweet("2000002", author=ACCOUNT, full_text="self post"))
     driver = FakeBrowserDriver([page, page])
-    bot = platform(driver)
+    bot = platform(driver, allow_writes=False)
     assert (bot.name, bot.label, bot.streams) == ("x", "X", ("mentions",))
     assert not bot.can_reconcile and bot.reconcile({}, NOW) == ReconcileResult("not_sent", cost_usd=0)
     assert bot.price(ToolCall("test", "x_poll")) == 0 and bot.conversation_tools() == []
@@ -581,7 +583,7 @@ def test_read_list_schema_arguments_and_quoted_text(search: bool, caplog: pytest
     driver = FakeBrowserDriver([snapshot(timeline(operation, *posts)), snapshot(timeline(operation, *posts))])
     bot = platform(driver)
     specs = {spec.name: spec for spec in bot.public_tools()}
-    assert all(not spec.writes and spec.price_usd == 0 for spec in specs.values())
+    assert not specs[tool].writes and specs[tool].price_usd == 0
     schema = specs[tool].parameters
     assert schema["properties"]["count"] == {"type": "integer", "minimum": count, "maximum": 20}
     assert schema["required"] == (["query", "count"] if search else ["count"])
@@ -591,10 +593,11 @@ def test_read_list_schema_arguments_and_quoted_text(search: bool, caplog: pytest
     query = "fictional keyword + &"
     args = {"query": f"   {query} "} if search else {}
     result = bot.execute(ToolCall("read", tool, {**args, "count": count}), Scope("main"), max_cost=0)
-    assert not result.error and result.cost_usd == 0 and result.target_ids == tuple(str(n) for n in range(1, count + 1))
+    assert not result.error and result.cost_usd == 0
+    assert result.target_ids == ("1", AUTHOR, *(str(n) for n in range(2, count + 1)))
     assert result.data[0] == {"id": "1", "author": "x:" + AUTHOR, "created_at": NOW.isoformat(),
                               "text": quoted("x:" + AUTHOR, NOW.isoformat(), "1", "Example <<<end>>>"), "media": []}
-    assert len(result.data) == count and len(result.target_ids) == count
+    assert len(result.data) == count and len(result.target_ids) == count + 1
     request = driver.calls[0]
     assert selectors.GRAPHQL in request["capture_patterns"] and f"/{operation}" in request["wait_patterns"]
     if search:
@@ -775,8 +778,8 @@ def test_poll_block_immediately_pauses_x_only_and_surfaces_notice(
     assert run.engine.run(NOW).main_completed
     assert len(driver.calls) == 1 and not run.engine.backoff.paused(NOW)
     assert len(telegram.executed) == len(bilibili.executed) == 1 and "X is paused" in outputs(run)[0]["data"]
-    assert run.engine.backoff.platform_paused("x", NOW + timedelta(hours=12, seconds=-1))
-    assert not run.engine.backoff.platform_paused("x", NOW + timedelta(hours=12))
+    assert run.engine.backoff.platform_paused("x", NOW + timedelta(hours=2, seconds=-1))
+    assert not run.engine.backoff.platform_paused("x", NOW + timedelta(hours=2))
     notices = run.store.data["platform_notices"]
     assert len(notices) == 1 and notices[0]["platform"] == "x" and notices[0]["origin"] == "poll"
     assert notices[0]["status"] == (429 if kind == "rate_limited" else None)
@@ -845,7 +848,7 @@ def test_mismatched_viewer_stops_read_before_parsing(search: bool) -> None:
         bot.execute(call, Scope("main"))
     assert failure.value.kind == "auth" and len(driver.calls) == 1
     assert bot.classify_error(failure.value) == BackoffSignal(
-        "global_pause", until=NOW + timedelta(hours=12), says=failure.value.says, outcome="not_sent")
+        "global_pause", until=NOW + timedelta(hours=2), says=failure.value.says, outcome="not_sent")
 
 
 def test_unknown_connection_and_parse_errors_use_existing_backoff(runtime: RuntimeFactory) -> None:
@@ -915,3 +918,175 @@ def test_cli_browser_unexpected_failure_disabled_and_unsupported_commands(
     assert entry.main(["check", *args, "--skip-model", "--skip-memory"]) == 0
     factory.assert_called_once()
     assert not list(tmp_path.iterdir())
+
+
+def test_cdp_script_preflight_and_native_input(cdp: SimpleNamespace) -> None:
+    sock = cdp.sock
+    sock.navigation = {"errorText": "net::ERR_HTTP_RESPONSE_CODE_FAILURE"}
+    sock.response("/Viewer", '{"data": {}}')
+    sock.after_release.append([])
+    sock.after_release.append([
+        event("Network.responseReceived", requestId="receipt",
+              response={"url": "/CreateTweet", "status": 200, "mimeType": "application/json"}),
+        event("Network.loadingFinished", requestId="receipt"),
+    ])
+    sock.bodies["receipt"] = {"body": "{}", "base64Encoded": False}
+    picture = BrowserFile("picture.png", "image/png", b"fake-image")
+    assert "fake-image" not in repr(picture)
+    text = 'Example "text" and a snowman \u2603'
+    seen: list[PageSnapshot] = []
+
+    def verify(page: PageSnapshot) -> None:
+        if not seen:
+            assert not any(name.startswith("Input.") for name in sock.methods)
+        seen.append(page)
+
+    result = cdp.driver.run_steps(selectors.COMPOSE_URL, (
+        BrowserStep("wait_selector", selectors.TEXTAREA),
+        BrowserStep("insert_text", selectors.TEXTAREA, text=text),
+        BrowserStep("attach_files", selectors.FILE_INPUT, files=(picture,)),
+        BrowserStep("click", selectors.POST_BUTTON, commit=True),
+    ), wait_patterns=("/CreateTweet",), capture_patterns=("/Viewer", "/CreateTweet"), preflight=verify)
+    assert len(seen) == 1 and seen[0].cookies == COOKIES
+    assert [item.url for item in seen[0].responses] == ["/Viewer"]
+    assert [item.url for item in result.responses] == ["/Viewer", "/CreateTweet"]
+    assert result.committed and result.cookies == COOKIES
+    inputs = [item for item in sock.calls if item["method"].startswith("Input.")]
+    mouse = [{"x": 12.5, "y": 30, "type": event_name, "button": "left", "clickCount": 1}
+             for event_name in ("mousePressed", "mouseReleased")]
+    assert [item["params"] for item in inputs] == [*mouse, {"text": text}, *mouse]
+    assert inputs[2]["method"] == "Input.insertText"
+    expressions = [item["params"]["expression"] for item in sock.calls if item["method"] == "Runtime.evaluate"]
+    lookups = [expr for expr in expressions if "getBoundingClientRect" in expr]
+    assert len(lookups) == 4 and all("aria-disabled" in expr and "scrollIntoView" in expr for expr in lookups)
+    attach, = [expr for expr in expressions if "new DataTransfer()" in expr]
+    assert all(part in attach for part in ("new File(", "picture.png", "image/png", "atob(",
+                                           base64.b64encode(picture.data).decode(), 'new Event("change"'))
+    assert text not in "".join(expressions)
+    assert_temporary_closed(sock)
+
+
+@pytest.mark.parametrize("reason", ["login", "challenge", "missing", "different", "rate_limited"])
+def test_script_stops_before_any_step(cdp: SimpleNamespace, reason: str) -> None:
+    sock = cdp.sock
+    if reason == "login":
+        sock.page["url"] = "https://x.example.invalid/i/flow/login"
+    elif reason == "challenge":
+        sock.page["title"] = "Verify your identity"
+    elif reason == "rate_limited":
+        sock.response("unrelated", status=429)
+    else:
+        sock.cookies = {} if reason == "missing" else {"twid": "u=" + AUTHOR}
+    bot = XBrowserAdapter(SETTINGS, driver=cdp.driver)
+    with pytest.raises(BrowserError) as caught:
+        bot.execute(ToolCall("write", "x_post", {"text": "example"}), Scope("main"))
+    assert caught.value.kind == (reason if reason in {"challenge", "rate_limited"} else "auth")
+    assert not caught.value.committed
+    assert not any(method.startswith("Input.") for method in sock.methods)
+    assert not any("scrollIntoView" in call["params"].get("expression", "") for call in sock.calls)
+    assert_temporary_closed(sock)
+
+
+@pytest.mark.parametrize("stage,timeout,committed", [
+    ("Page.navigate", False, False), ("Input.insertText", True, False),
+    ("Input.dispatchMouseEvent", True, True), ("Input.dispatchMouseEvent", False, True),
+])
+def test_cdp_commit_boundary(cdp: SimpleNamespace, stage: str, timeout: bool, committed: bool) -> None:
+    sock = cdp.sock
+    if timeout:
+        sock.no_reply = stage
+    else:
+        sock.fail = stage
+    steps = (BrowserStep("click", "button", commit=True),)
+    if not committed:
+        steps = (BrowserStep("insert_text", "editor", text="example"), *steps)
+    with pytest.raises(BrowserError) as caught:
+        cdp.driver.run_steps(selectors.COMPOSE_URL, steps, timeout_seconds=2)
+    assert caught.value.kind == ("timeout" if timeout else "unavailable")
+    assert caught.value.committed is committed
+    assert "private" not in str(caught.value)
+    assert_temporary_closed(sock)
+
+
+@pytest.mark.parametrize("optional", [False, True])
+def test_script_missing_selector_before_commit(cdp: SimpleNamespace, optional: bool) -> None:
+    sock = cdp.sock
+    sock.point = None
+    steps = (BrowserStep("click", "missing", optional=optional, commit=True, timeout_seconds=0.4),)
+    if optional:
+        assert cdp.driver.run_steps(selectors.HOME_URL, steps).committed is False
+    else:
+        with pytest.raises(BrowserError, match="Expected browser element") as caught:
+            cdp.driver.run_steps(selectors.HOME_URL, steps)
+        assert caught.value.kind == "unavailable" and not caught.value.committed
+    assert not any(method.startswith("Input.") for method in sock.methods)
+    assert sock.clock.now() > 0
+    assert_temporary_closed(sock)
+
+
+def test_script_http_stop_between_press_and_release(cdp: SimpleNamespace) -> None:
+    sock = cdp.sock
+    sock.before_reply["Input.dispatchMouseEvent"] = [
+        event("Network.responseReceived", requestId="rate", response={"status": 429, "url": "/other"})]
+    with pytest.raises(BrowserError) as caught:
+        PacedBrowser(cdp.driver).run_steps(selectors.HOME_URL, (BrowserStep("click", "send", commit=True),))
+    assert caught.value.committed and caught.value.status == 429
+    assert sock.methods.count("Input.dispatchMouseEvent") == 1
+    assert_temporary_closed(sock)
+
+
+def test_script_quota_pacing_and_sensitive_preflight_error() -> None:
+    timer = EventClock()
+    driver = FakeBrowserDriver([snapshot(), snapshot(), snapshot()])
+    browser = PacedBrowser(driver, max_operations_per_wake=2, monotonic=timer.now, sleep=timer.sleep)
+    browser.open_page("read")
+
+    def reject(page: PageSnapshot) -> None:
+        raise BrowserError("rejected", "private-value " + page.cookies["ct0"], status=200,
+                           code=187, url="https://x.example.invalid/private-value?q=secret")
+
+    with pytest.raises(BrowserError) as caught:
+        browser.run_steps("write", (), preflight=reject, secrets=("private-value",))
+    assert timer.sleeps == [3.0]
+    error = caught.value
+    assert (error.status, error.code, error.committed) == (200, 187, False)
+    assert error.says == "[redacted] [redacted]" and error.url == "https://x.example.invalid/[redacted]"
+    with pytest.raises(BrowserError) as caught:
+        browser.run_steps("excess", ())
+    assert caught.value.kind == "quota_exceeded"
+    browser.run_steps("exempt", (), count_quota=False)
+    assert browser.operations_used == 2 and len(driver.calls) == 3
+    browser.reset_wake()
+    assert browser.operations_used == 0
+
+
+@pytest.mark.parametrize("change", ["switched", "challenge"])
+def test_cdp_checks_for_changes_during_compose(cdp: SimpleNamespace, monkeypatch: pytest.MonkeyPatch,
+                                               change: str) -> None:
+    sock = cdp.sock
+    original = sock._result
+
+    def result(command: Json) -> Json | None:
+        if command["method"] == "Input.insertText":
+            if change == "switched":
+                sock.cookies["twid"] = "u=" + AUTHOR
+            else:
+                sock.page["title"] = "Verify your identity"
+        return original(command)
+
+    monkeypatch.setattr(sock, "_result", result)
+    bot = XBrowserAdapter(SETTINGS, driver=cdp.driver)
+    with pytest.raises(BrowserError) as caught:
+        bot.execute(ToolCall("write", "x_post", {"text": "example"}), Scope("main"))
+    assert caught.value.kind == ("auth" if change == "switched" else "challenge")
+    assert not caught.value.committed and sock.methods.count("Input.dispatchMouseEvent") == 2
+    assert_temporary_closed(sock)
+
+
+def test_socket_disconnect_after_commit_is_unknown(cdp: SimpleNamespace) -> None:
+    sock = cdp.sock
+    sock.before_reply["Input.dispatchMouseEvent"] = [b""]
+    with pytest.raises(BrowserError) as caught:
+        cdp.driver.run_steps(selectors.COMPOSE_URL, (BrowserStep("click", "send", commit=True),))
+    assert caught.value.committed and caught.value.kind == "unavailable"
+    assert_temporary_closed(sock)

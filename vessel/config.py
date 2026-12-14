@@ -348,6 +348,10 @@ def memory_config(value: Any, *, ov_mode: bool = False) -> Json:
     return value
 
 
+_X_API_KEYS = {"client_id_env", "client_secret_env", "base_url", "authorize_url", "redirect_uri",
+               "poll", "prices", "target_stop_hours", "chat_keys_env", "chat_key_version_env"}
+
+
 def adapter_config(platform: str, value: Any) -> Json:
     if isinstance(value, dict) and value.get("kind") == "bilibili":
         value = dict(table(value, {"kind", "enabled", "max_requests_per_wake", "timeout_seconds"},
@@ -383,31 +387,34 @@ def adapter_config(platform: str, value: Any) -> Json:
             raise ConfigError("Telegram groups and blocked_groups must not overlap")
     elif isinstance(value, dict) and value.get("kind") == "x" and value.get("mode") == "browser":
         value = dict(table(value, {"kind", "mode", "enabled", "account_id", "cdp_url", "max_operations_per_wake",
-                                   "min_interval_seconds", "timeout_seconds", "pause_hours"},
+                                   "min_interval_seconds", "timeout_seconds", "pause_hours", "allow_writes"} | _X_API_KEYS,
                            {"kind", "mode", "account_id", "cdp_url"}, "adapter.x"))
         if platform != "x":
             raise ConfigError("X adapter name must be x")
         if not isinstance(value["account_id"], str) or not re.fullmatch(r"[0-9]+", value["account_id"]):
             raise ConfigError("X account_id must be a quoted numeric ID")
         value["cdp_url"] = cdp_endpoint(value["cdp_url"], "cdp_url")
-        limit = integer(value.get("max_operations_per_wake", 30), "max_operations_per_wake")
-        if limit > 100:
+        if not isinstance(value.setdefault("allow_writes", True), bool):
+            raise ConfigError("X allow_writes must be boolean")
+        limit = value.setdefault("max_operations_per_wake", None)
+        if limit is not None and integer(limit, "max_operations_per_wake") > 100:
             raise ConfigError("X max_operations_per_wake must not exceed 100")
-        value["max_operations_per_wake"] = limit
-        for key, default, high in (("min_interval_seconds", 3, 60), ("pause_hours", 12, 168)):
+        for key, default, low, high in (("min_interval_seconds", 3, 1, 60), ("pause_hours", 2, 0.25, 168)):
             value[key] = number(value.get(key, default), key)
-            if not 1 <= value[key] <= high:
+            if not low <= value[key] <= high:
                 raise ConfigError(f"Invalid X browser range: {key}")
         value["timeout_seconds"] = number(value.get("timeout_seconds", 30), "timeout_seconds", positive=True)
         value.setdefault("enabled", True)
+        if _X_API_KEYS.intersection(value):
+            # Validate the fallback through the same API-only branch, without browser keys or mode.
+            api_keys = _X_API_KEYS | {"kind", "account_id", "enabled", "timeout_seconds"}
+            value.update(adapter_config(platform, {key: value[key] for key in api_keys if key in value}))
     elif isinstance(value, dict) and value.get("kind") == "x":
         from vessel.adapters.x.prices import DEFAULT_PRICES
 
         if value.get("mode", "api") != "api":
             raise ConfigError("X mode must be api or browser")
-        value = dict(table(value, {"kind", "mode", "enabled", "account_id", "client_id_env", "client_secret_env",
-                                   "base_url", "authorize_url", "redirect_uri", "poll", "prices",
-                                   "target_stop_hours", "timeout_seconds", "chat_keys_env", "chat_key_version_env"},
+        value = dict(table(value, {"kind", "mode", "enabled", "account_id", "timeout_seconds"} | _X_API_KEYS,
                            {"kind", "account_id", "client_id_env", "client_secret_env"}, "adapter.x"))
         if platform != "x":
             raise ConfigError("X adapter name must be x")

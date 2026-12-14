@@ -7,7 +7,7 @@ import time
 from typing import Callable, Iterable
 from urllib.parse import quote, quote_plus, unquote, urlsplit
 
-from vessel.browser.types import BrowserError, PageSnapshot
+from vessel.browser.types import BrowserError, BrowserStep, PageSnapshot
 from vessel.interfaces import BrowserDriver
 
 
@@ -56,7 +56,7 @@ def check_block(snapshot: PageSnapshot, *, login_paths: tuple[str, ...], challen
 
 
 class PacedBrowser:
-    def __init__(self, driver: BrowserDriver, *, max_operations_per_wake: int = 30,
+    def __init__(self, driver: BrowserDriver, *, max_operations_per_wake: int | None = None,
                  min_interval_seconds: float = 3.0, timeout_seconds: float = 30.0,
                  monotonic: Callable[[], float] = time.monotonic,
                  sleep: Callable[[float], object] = time.sleep) -> None:
@@ -87,7 +87,23 @@ class PacedBrowser:
                   login_paths: tuple[str, ...] = (), challenge_paths: tuple[str, ...] = (),
                   challenge_markers: tuple[str, ...] = (), count_quota: bool = True,
                   secrets: Iterable[str] = ()) -> PageSnapshot:
-        if count_quota and self.operations_used >= self.max_operations_per_wake:
+        return self._visit(url, None, wait_patterns, capture_patterns, login_paths, challenge_paths,
+                           challenge_markers, None, count_quota, secrets)
+
+    def run_steps(self, url: str, steps: tuple[BrowserStep, ...], *, wait_patterns: tuple[str, ...] = (),
+                  capture_patterns: tuple[str, ...] = (), login_paths: tuple[str, ...] = (),
+                  challenge_paths: tuple[str, ...] = (), challenge_markers: tuple[str, ...] = (),
+                  preflight: Callable[[PageSnapshot], None] | None = None, count_quota: bool = True,
+                  secrets: Iterable[str] = ()) -> PageSnapshot:
+        return self._visit(url, steps, wait_patterns, capture_patterns, login_paths, challenge_paths,
+                           challenge_markers, preflight, count_quota, secrets)
+
+    def _visit(self, url: str, steps: tuple[BrowserStep, ...] | None, wait_patterns: tuple[str, ...],
+               capture_patterns: tuple[str, ...], login_paths: tuple[str, ...], challenge_paths: tuple[str, ...],
+               challenge_markers: tuple[str, ...], preflight: Callable[[PageSnapshot], None] | None,
+               count_quota: bool, secrets: Iterable[str]) -> PageSnapshot:
+        if (count_quota and self.max_operations_per_wake is not None
+                and self.operations_used >= self.max_operations_per_wake):
             raise BrowserError("quota_exceeded", says="Browser operation limit reached for this wake")
         if self.last_operation_monotonic is not None:
             elapsed = self.monotonic() - self.last_operation_monotonic
@@ -96,16 +112,35 @@ class PacedBrowser:
         if count_quota:
             self.operations_used += 1
         self.last_operation_monotonic = self.monotonic()
+        hidden = set(secrets)
+        committed = False
+
+        def inspect(page: PageSnapshot) -> None:
+            self.remember_cookies(page.cookies)
+            check_block(page, login_paths=login_paths, challenge_paths=challenge_paths,
+                        challenge_markers=challenge_markers, secrets=self._secrets | hidden)
+
+        def wrapped_preflight(page: PageSnapshot) -> None:
+            inspect(page)
+            if preflight is not None:
+                preflight(page)
+
         try:
-            snapshot = self.driver.open_page(url, wait_patterns=wait_patterns, timeout_seconds=self.timeout_seconds,
-                                             capture_patterns=capture_patterns)
+            if steps is None:
+                snapshot = self.driver.open_page(url, wait_patterns=wait_patterns, timeout_seconds=self.timeout_seconds,
+                                                 capture_patterns=capture_patterns)
+            else:
+                snapshot = self.driver.run_steps(url, steps, wait_patterns=wait_patterns,
+                                                 timeout_seconds=self.timeout_seconds,
+                                                 capture_patterns=capture_patterns, preflight=wrapped_preflight)
+                committed = (snapshot.committed if snapshot.committed is not None
+                             else any(step.commit for step in steps))
+            inspect(snapshot)
+            return snapshot
         except BrowserError as error:
-            hidden = self._secrets.union(secrets)
+            hidden.update(self._secrets)
             raise BrowserError(error.kind, status=error.status, says=redact_secrets(error.says, hidden),
-                               url=_safe_url(error.url, hidden), cost_usd=error.cost_usd) from None
+                               url=_safe_url(error.url, hidden), cost_usd=error.cost_usd, code=error.code,
+                               target=error.target, committed=committed or error.committed) from None
         except Exception as error:
-            raise BrowserError("unavailable", says=self.clean(type(error).__name__)) from None
-        self.remember_cookies(snapshot.cookies)
-        check_block(snapshot, login_paths=login_paths, challenge_paths=challenge_paths,
-                    challenge_markers=challenge_markers, secrets=self._secrets.union(secrets))
-        return snapshot
+            raise BrowserError("unavailable", says=self.clean(type(error).__name__), committed=committed) from None

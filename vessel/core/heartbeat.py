@@ -457,9 +457,14 @@ class Heartbeat:
                           key=lambda event: aware(datetime.fromisoformat(event["created_at"])))
         targets = {(event["platform"], identity) for event in mentions
                    for identity in (event["event_id"], event.get("ref_id")) if identity}
-        targets.update((event["platform"], context["id"]) for event in mentions
-                       for context in event.get("raw", {}).get("context", []) if context.get("id"))
-        main_scope = Scope("main", targets=targets)
+        authors = {(event["platform"], event["author_id"]) for event in mentions if event.get("author_id")}
+        for event in mentions:
+            for context in event.get("raw", {}).get("context", []):
+                if context.get("id"):
+                    targets.add((event["platform"], context["id"]))
+                if context.get("author_id"):
+                    authors.add((event["platform"], context["author_id"]))
+        main_scope = Scope("main", targets=targets | authors, author_targets=authors)
         schedule: list[tuple[Scope, list[Json], str | None]] = [(main_scope, mentions, None)]
         reminders = pending_due(self.store, now, self.config.zone, hb.settlement_time)
         reports = list(self.store.data["conversation_reports"])

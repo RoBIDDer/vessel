@@ -85,6 +85,7 @@ class ToolResult:
     target_ids: tuple[str, ...] = ()
     events: tuple[InboundEvent, ...] = ()
     opened: tuple[OpenedConversation, ...] = ()
+    author_ids: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -208,6 +209,7 @@ class Scope:
     user_id: str = ""
     is_owner: bool = False
     targets: set[tuple[str, str]] = field(default_factory=set)
+    author_targets: set[tuple[str, str]] = field(default_factory=set)
 
     def __post_init__(self) -> None:
         if self.kind == "group":

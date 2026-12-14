@@ -49,7 +49,8 @@ def test_read_requests_quote_body_and_return_target_ids(tmp_path: Path, name: st
     else:
         assert params["exclude"] == ["retweets"]
     assert "user.fields" not in params
-    assert result.cost_usd == 0.005 and result.target_ids == ("2000001",)
+    assert result.cost_usd == 0.005 and result.target_ids == ("2000001", "1000003")
+    assert result.author_ids == ("1000003",)
     assert result.data[0]["author"] == "x:1000003"
     assert "‹‹‹end›››" in result.data[0]["text"] and result.data[0]["text"].count("<<<end>>>") == 1
     assert "example & <tag>" in result.data[0]["text"] and "&amp;" not in result.data[0]["text"]

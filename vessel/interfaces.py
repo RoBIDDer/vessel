@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING, Callable, Protocol
 if TYPE_CHECKING:
     from vessel.adapters.x.chat_crypto import DecryptResult
 
-from vessel.browser.types import PageSnapshot
+from vessel.browser.types import BrowserStep, PageSnapshot
 from vessel.types import (
     BackoffSignal, ChatResult, FetchedImage, GuardDecision, ImageData, ImageResult, InboundEvent, Json, MemoryHit, PollResult,
     ReconcileResult, Scope, ToolCall, ToolResult, ToolSpec,
@@ -23,6 +23,11 @@ class BrowserDriver(Protocol):
     def open_page(self, url: str, *, wait_patterns: tuple[str, ...] = (),
                   timeout_seconds: float = 30.0,
                   capture_patterns: tuple[str, ...] = ()) -> PageSnapshot: ...
+
+    def run_steps(self, url: str, steps: tuple[BrowserStep, ...], *,
+                  wait_patterns: tuple[str, ...] = (), timeout_seconds: float = 30.0,
+                  capture_patterns: tuple[str, ...] = (),
+                  preflight: Callable[[PageSnapshot], None] | None = None) -> PageSnapshot: ...
 
     def close(self) -> None: ...
 

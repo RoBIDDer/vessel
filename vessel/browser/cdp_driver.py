@@ -1,4 +1,4 @@
-"""Read-only snapshots from a temporary tab in an externally managed browser."""
+"""Snapshots and scripted interactions in a temporary, externally managed browser tab."""
 
 from __future__ import annotations
 
@@ -13,11 +13,12 @@ import socket
 import ssl
 import struct
 import time
+from typing import Callable
 from urllib.error import URLError
 from urllib.parse import SplitResult, quote, urlsplit
 from urllib.request import ProxyHandler, Request, build_opener
 
-from vessel.browser.types import BrowserError, CapturedResponse, PageSnapshot
+from vessel.browser.types import BrowserError, BrowserStep, CapturedResponse, PageSnapshot
 from vessel.http import _NoRedirect
 from vessel.types import Json
 
@@ -219,7 +220,9 @@ class _Capture:
         self.capture_patterns = capture_patterns
         self.pending: dict[str, CapturedResponse] = {}
         self.finished: set[str] = set()
+        self.bodies: dict[str, CapturedResponse] = {}
         self.ready = False
+        self.loaded = False
 
     def event(self, method: str, params: Json) -> None:
         if method == "Network.responseReceived":
@@ -247,16 +250,44 @@ class _Capture:
                 self.finished.add(request_id)
                 if any(pattern in self.pending[request_id].url for pattern in self.wait_patterns):
                     self.ready = True
-        elif not self.wait_patterns and method in ("Page.loadEventFired", "Page.domContentEventFired"):
-            self.ready = True
+        elif method in ("Page.loadEventFired", "Page.domContentEventFired"):
+            self.loaded = True
+            if not self.wait_patterns:
+                self.ready = True
 
 
 _PAGE_INFO = """({
     url: location.href,
     title: document.title,
     text: (document.body?.innerText ?? '').slice(0, 8000),
-    html: (document.documentElement?.outerHTML ?? '').slice(0, 16000)
+    html: (document.head?.outerHTML ?? '').slice(0, 2000) +
+          (document.body?.outerHTML ?? '').slice(0, 14000)
 })"""
+
+
+_LOCATE = """(selector, fileInput) => {
+    const el = document.querySelector(selector);
+    if (!el || el.disabled || el.getAttribute("aria-disabled") === "true") return null;
+    if (fileInput) return el.type === "file" ? {} : null;
+    el.scrollIntoView({block: "center", inline: "center"});
+    const r = el.getBoundingClientRect();
+    if (!r.width || !r.height || getComputedStyle(el).visibility !== "visible") return null;
+    const x = r.left + r.width / 2, y = r.top + r.height / 2;
+    if (!el.contains(document.elementFromPoint(x, y))) return null;
+    return {x, y};
+}"""
+
+_ATTACH = """(selector, files) => {
+    const input = document.querySelector(selector);
+    const transfer = new DataTransfer();
+    for (const file of files) {
+        const data = Uint8Array.from(atob(file.data), c => c.charCodeAt(0));
+        transfer.items.add(new File([data], file.name, {type: file.mime}));
+    }
+    input.files = transfer.files;
+    input.dispatchEvent(new Event("change", {bubbles: true}));
+    return true;
+}"""
 
 
 class _Cdp:
@@ -268,6 +299,7 @@ class _Cdp:
         self.sequence = 0
         self.session_id: str | None = None
         self.capture: _Capture | None = None
+        self.committed = False
 
     def _receive(self, deadline: float) -> Json:
         message = self.ws.receive(deadline)
@@ -312,6 +344,9 @@ class _Cdp:
         # Freeze the selection. More network events may arrive during each body read.
         completed = [(key, item) for key, item in capture.pending.items() if key in capture.finished]
         for request_id, item in completed:
+            if request_id in capture.bodies:
+                responses.append(capture.bodies[request_id])
+                continue
             try:
                 result = self.call("Network.getResponseBody", {"requestId": request_id})
             except _CommandError:
@@ -332,10 +367,70 @@ class _Cdp:
             except ValueError:
                 continue
             if len(body) <= MAX_BODY:
-                responses.append(replace(item, body=body))
+                capture.bodies[request_id] = replace(item, body=body)
+                responses.append(capture.bodies[request_id])
         return tuple(responses)
 
-    def snapshot(self, url: str, capture: _Capture) -> PageSnapshot:
+    def _evaluate(self, expression: str) -> object:
+        result = self.call("Runtime.evaluate", {"expression": expression, "returnByValue": True})
+        if "exceptionDetails" in result:
+            raise _CommandError
+        return result["result"]["value"]
+
+    def _page(self, capture: _Capture) -> PageSnapshot:
+        page = self._evaluate(_PAGE_INFO)
+        if not isinstance(page, dict):
+            raise _CommandError
+        cookies = self.call("Network.getCookies", {"urls": [page["url"]]})
+        values = {item["name"]: item["value"] for item in cookies["cookies"]}
+        return PageSnapshot(page["url"], page["title"], page["text"][:8000], page["html"][:16000],
+                            values, self._bodies(capture))
+
+    def _locate(self, step: BrowserStep, recheck: Callable[[], None]) -> Json | None:
+        limit = step.timeout_seconds
+        if limit is None and step.optional:
+            limit = 1.0
+        end = self.deadline if limit is None else min(self.deadline, time.monotonic() + limit)
+        next_check = time.monotonic() + 0.5
+        expression = f"({_LOCATE})({json.dumps(step.selector)}, {json.dumps(step.action == 'attach_files')})"
+        while True:
+            if not self.committed and time.monotonic() >= next_check:
+                # A late redirect, challenge or already-active state can replace the expected button.
+                recheck()
+                next_check = time.monotonic() + 0.5
+            point = self._evaluate(expression)
+            if isinstance(point, dict):
+                return point
+            remaining = end - time.monotonic()
+            if remaining <= 0.1:
+                if step.optional:
+                    return None
+                raise BrowserError("unavailable", says="Expected browser element did not appear",
+                                   committed=self.committed)
+            time.sleep(min(0.1, remaining / 2))
+
+    def _step(self, step: BrowserStep, recheck: Callable[[], None]) -> None:
+        if step.action not in {"wait_selector", "click", "insert_text", "attach_files"}:
+            raise _CommandError
+        point = self._locate(step, recheck)
+        if point is None or step.action == "wait_selector":
+            return
+        if step.action == "attach_files":
+            files = [{"name": file.name, "mime": file.mime, "data": base64.b64encode(file.data).decode("ascii")}
+                     for file in step.files]
+            self._evaluate(f"({_ATTACH})({json.dumps(step.selector)}, {json.dumps(files)})")
+            return
+        mouse = {"x": point["x"], "y": point["y"], "button": "left", "clickCount": 1}
+        # A disconnect on mousePressed is already ambiguous. Never retry that send.
+        if step.commit:
+            self.committed = True
+        for event in ("mousePressed", "mouseReleased"):
+            self.call("Input.dispatchMouseEvent", {**mouse, "type": event})
+        if step.action == "insert_text":
+            self.call("Input.insertText", {"text": step.text})
+
+    def snapshot(self, url: str, capture: _Capture, steps: tuple[BrowserStep, ...] | None = None,
+                 preflight: Callable[[PageSnapshot], None] | None = None) -> PageSnapshot:
         target = self.call("Target.createTarget", {"url": "about:blank"})["targetId"]
         deadline = self.deadline
         try:
@@ -353,15 +448,30 @@ class _Cdp:
             error = navigation.get("errorText")
             if error and error != "net::ERR_HTTP_RESPONSE_CODE_FAILURE":
                 raise _CommandError
+            if steps is not None:
+                until = time.monotonic() + min(3.0, _remaining(self.deadline) * 0.25)
+                with suppress(TimeoutError):
+                    while not capture.loaded:
+                        self._receive(until)
+                preliminary = self._page(capture)
+                if preflight is not None:
+                    preflight(preliminary)
+
+                def recheck() -> None:
+                    if preflight is not None:
+                        current = self._page(capture)
+                        if current != preliminary:
+                            preflight(current)
+
+                for index, step in enumerate(steps):
+                    if index and step.commit and not self.committed:
+                        recheck()
+                    self._step(step, recheck)
             self._wait(capture)
-            info = self.call("Runtime.evaluate", {"expression": _PAGE_INFO, "returnByValue": True})
-            page = info["result"]["value"]
-            cookies = self.call("Network.getCookies", {"urls": [page["url"]]})
-            values = {item["name"]: item["value"] for item in cookies["cookies"]}
-            return PageSnapshot(page["url"], page["title"], page["text"][:8000], page["html"][:16000],
-                                values, self._bodies(capture))
+            page = self._page(capture)
+            return replace(page, committed=self.committed) if steps is not None else page
         except _RateLimited as stop:
-            return PageSnapshot(url, "", "", "", {}, (stop.response,))
+            return PageSnapshot(url, "", "", "", {}, (stop.response,), self.committed if steps is not None else None)
         finally:
             self.capture = None
             self.session_id = None
@@ -379,7 +489,19 @@ class CdpDriver:
 
     def open_page(self, url: str, *, wait_patterns: tuple[str, ...] = (),
                   timeout_seconds: float = 30.0, capture_patterns: tuple[str, ...] = ()) -> PageSnapshot:
+        return self._visit(url, None, wait_patterns, timeout_seconds, capture_patterns, None)
+
+    def run_steps(self, url: str, steps: tuple[BrowserStep, ...], *,
+                  wait_patterns: tuple[str, ...] = (), timeout_seconds: float = 30.0,
+                  capture_patterns: tuple[str, ...] = (),
+                  preflight: Callable[[PageSnapshot], None] | None = None) -> PageSnapshot:
+        return self._visit(url, steps, wait_patterns, timeout_seconds, capture_patterns, preflight)
+
+    def _visit(self, url: str, steps: tuple[BrowserStep, ...] | None, wait_patterns: tuple[str, ...],
+               timeout_seconds: float, capture_patterns: tuple[str, ...],
+               preflight: Callable[[PageSnapshot], None] | None) -> PageSnapshot:
         deadline = time.monotonic() + timeout_seconds
+        cdp = None
         try:
             endpoint = _endpoint(self.cdp_url, deadline)
             host = endpoint.hostname
@@ -396,9 +518,14 @@ class CdpDriver:
                 ws = _WebSocket(sock)
                 ws.handshake(endpoint, deadline)
                 stack.callback(ws.close, deadline)
-                return _Cdp(ws, deadline).snapshot(url, _Capture(wait_patterns, capture_patterns))
+                cdp = _Cdp(ws, deadline)
+                return cdp.snapshot(url, _Capture(wait_patterns, capture_patterns), steps, preflight)
+        except BrowserError:
+            raise
         except TimeoutError:
-            raise BrowserError("timeout", says="Browser connection or navigation timed out") from None
+            raise BrowserError("timeout", says="Browser connection or navigation timed out",
+                               committed=cdp is not None and cdp.committed) from None
         except Exception:
             # Transport and protocol errors can contain endpoint URLs or page data.
-            raise BrowserError("unavailable", says="Browser connection or page unavailable") from None
+            raise BrowserError("unavailable", says="Browser connection or page unavailable",
+                               committed=cdp is not None and cdp.committed) from None

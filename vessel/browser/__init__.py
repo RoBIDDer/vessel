@@ -1,4 +1,4 @@
-"""Read-only browser sessions over CDP."""
+"""Temporary browser sessions over CDP."""
 
 from vessel.browser.cdp_driver import CdpDriver
 

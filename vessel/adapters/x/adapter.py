@@ -64,6 +64,13 @@ def _latest(previous: str | None, items: list[Json]) -> str | None:
     return max(ids, key=int) if ids else None
 
 
+def _read_result(posts: list[Json], items: list[Json], cost: float) -> ToolResult:
+    targets = dict.fromkeys(identity for item in items
+                            for identity in (item["id"], item.get("author_id")) if identity)
+    authors = dict.fromkeys(item["author_id"] for item in items if item.get("author_id"))
+    return ToolResult(posts, cost_usd=cost, target_ids=tuple(targets), author_ids=tuple(authors))
+
+
 def _items(result: Json) -> list[Json]:
     data = result.get("data", [])
     if not isinstance(data, list) or any(not isinstance(item, dict) or not isinstance(item.get("id"), str) or
@@ -115,6 +122,8 @@ class XAdapter:
         self.auth = XAuth(settings, data_dir, client_id, client_secret, transport, clock=clock)
         self.client = XClient(self.auth)
         self.data: Json = {}
+        self.dry_run = False
+        self.owner_id: str | None = None
         self.media_source = media_source
         self.media_checkpoint = media_checkpoint
         self.chat = XChat(self, chat_crypto if chat_crypto is not None else XdkChatCrypto()) if settings.get("chat_keys_env") else None
@@ -532,7 +541,7 @@ class XAdapter:
                 posts = [{"id": item["id"], "author": f"x:{item['author_id']}", "created_at": item["created_at"],
                           "text": quoted(f"x:{item['author_id']}", item["created_at"], item["id"], unescape(item["text"])),
                           "media": post_media(item)} for item in items]
-                return ToolResult(posts, cost_usd=len(items) * self.prices["post_read"], target_ids=tuple(item["id"] for item in items))
+                return _read_result(posts, items, len(items) * self.prices["post_read"])
         except XError as error:
             if images and outbound_started:
                 uncertain = error.status is None or error.status >= 500 or 200 <= error.status < 300

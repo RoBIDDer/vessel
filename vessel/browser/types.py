@@ -4,6 +4,24 @@ from dataclasses import dataclass, field
 
 
 @dataclass(frozen=True)
+class BrowserFile:
+    name: str
+    mime: str
+    data: bytes = field(repr=False)
+
+
+@dataclass(frozen=True)
+class BrowserStep:
+    action: str
+    selector: str
+    text: str = ""
+    files: tuple[BrowserFile, ...] = ()
+    optional: bool = False
+    commit: bool = False
+    timeout_seconds: float | None = None
+
+
+@dataclass(frozen=True)
 class CapturedResponse:
     url: str = field(repr=False)
     status: int
@@ -19,12 +37,17 @@ class PageSnapshot:
     html_excerpt: str
     cookies: dict[str, str]
     responses: tuple[CapturedResponse, ...] = ()
+    committed: bool | None = None
 
 
 class BrowserError(Exception):
     def __init__(self, kind: str, says: str = "", *, status: int | None = None,
-                 url: str = "", cost_usd: float = 0.0) -> None:
+                 url: str = "", cost_usd: float = 0.0, committed: bool = False,
+                 code: int | None = None, target: str | None = None) -> None:
         self.kind = kind
+        self.committed = committed
+        self.code = code
+        self.target = target
         self.status = status
         self.says = says[:2000]
         self.url = url

@@ -26,7 +26,7 @@ from vessel.adapters.bilibili.auth import days_remaining, is_expired, masked_uid
 from vessel.adapters.bilibili.client import BilibiliError
 from vessel.adapters.telegram.client import TelegramError
 from vessel.adapters.telegram.groups import check as check_telegram_groups
-from vessel.adapters.x import XBrowserAdapter
+from vessel.adapters.x import XBrowserAdapter, XHybridAdapter
 from vessel.adapters.x.auth import XAuth
 from vessel.adapters.x.chat import records
 from vessel.adapters.x.chat_crypto import ChatCryptoError, unlock_keys
@@ -300,9 +300,15 @@ def check_instance(config: InstanceConfig, data_dir: Path, *, skip_model: bool, 
                 continue
             if settings["kind"] != "x" or not settings.get("enabled", True):
                 continue
+            fallback = None
             if settings.get("mode", "api") == "browser":
                 try:
-                    browser = cast(XBrowserAdapter, build_adapter(name, settings, data_dir))
+                    platform = build_adapter(name, settings, data_dir)
+                    if "client_id_env" in settings:
+                        hybrid = cast(XHybridAdapter, platform)
+                        browser, fallback = hybrid.browser, hybrid.api
+                    else:
+                        browser = cast(XBrowserAdapter, platform)
                     matches, message = browser.check()
                     print(message)
                     passed = passed and matches
@@ -312,14 +318,15 @@ def check_instance(config: InstanceConfig, data_dir: Path, *, skip_model: bool, 
                 except Exception:
                     print("X (browser): check failed")
                     passed = False
-                continue
+                if fallback is None:
+                    continue
             if not (data_dir / "x_tokens.json").is_file():
                 print("X: no tokens; run x-auth first")
                 passed = False
                 continue
             amount = x_prices(settings)["user_read"]
             try:
-                adapter = build_adapter(name, settings, data_dir)
+                adapter = fallback if fallback is not None else build_adapter(name, settings, data_dir)
                 result = adapter.client.request("GET", "/2/users/me")
                 matches = result.get("data", {}).get("id") == settings["account_id"]
                 print("X: account matches" if matches else "X: account does not match")
@@ -386,7 +393,7 @@ def x_auth_command(config: InstanceConfig, data_dir: Path, command: str, url: st
     if settings.get("kind") != "x":
         print("X: the instance has no X adapter")
         return 1
-    if settings.get("mode", "api") == "browser":
+    if settings.get("mode", "api") == "browser" and "client_id_env" not in settings:
         print("X: x-auth is only for API mode; browser mode uses the logged-in browser at cdp_url")
         return 1
     missing = []
@@ -421,7 +428,7 @@ def x_auth_command(config: InstanceConfig, data_dir: Path, command: str, url: st
 
 def x_chat_command(config: InstanceConfig, data_dir: Path, append_env: Path, *, force: bool = False) -> int:
     settings = config.adapters.get("x", {})
-    if settings.get("kind") == "x" and settings.get("mode", "api") == "browser":
+    if settings.get("kind") == "x" and settings.get("mode") == "browser" and "client_id_env" not in settings:
         print("X: x-chat is not supported in browser mode")
         return 1
     if not sys.stdin.isatty():

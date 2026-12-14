@@ -557,7 +557,11 @@ class SessionRunner:
         target: str | None = None
         if scope.kind == "main" and spec.target_arg:
             target = call.arguments.get(spec.target_arg)
+            # A known post must not authorize a follow, or an author ID a reply.
             if not isinstance(target, str) or (adapter.name, target) not in scope.targets:
+                return ToolResult("Target is not present in this round's context", error=True)
+            is_author = (adapter.name, target) in scope.author_targets
+            if (spec.target_arg == "user_id") != is_author:
                 return ToolResult("Target is not present in this round's context", error=True)
         elif scope.kind == "dm" and adapter.name == scope.platform:
             target = scope.user_id
@@ -700,6 +704,7 @@ class SessionRunner:
                 self.opened[key] = replace(opened, note=note)
         if not result.error:
             scope.targets.update((adapter.name, identity) for identity in result.target_ids)
+            scope.author_targets.update((adapter.name, identity) for identity in result.author_ids)
             if spec.writes:
                 limits.sent += 1
             elif isinstance(result.data, list):
@@ -763,13 +768,16 @@ class SessionRunner:
                 if (adapter is not None and now - stamp >= timedelta(minutes=2) and not self.backoff.paused(now)
                         and not self.backoff.platform_paused(adapter.name, now)):
                     call = ToolCall("reconcile", f"{adapter.name}_reconcile")
+                    adapter.data = self.store.data["adapter_data"].setdefault(adapter.name, {})
                     token = self.budget.reserve(call.name, adapter.price(call), now)
                     if token is not None:
-                        adapter.data = self.store.data["adapter_data"].setdefault(adapter.name, {})
                         try:
                             result = adapter.reconcile(attempt, now)
                         except Exception as exc:
                             self.budget.settle(token, getattr(exc, "cost_usd", None), now)
+                            signal = adapter.classify_error(exc)
+                            if signal.kind == "global_pause":
+                                self.backoff.apply(signal, adapter.name, now)
                         else:
                             self.budget.settle(token, result.cost_usd, now)
                             if result.status in {"sent", "not_sent"}:
