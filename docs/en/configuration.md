@@ -155,6 +155,27 @@ adapters:
 
 Check X's current pricing and adjust; the defaults are conservative estimates.
 
+**Experimental browser mode (`mode: browser`, read-only)**:
+
+```yaml
+adapters:
+  x:
+    kind: x                           # required
+    mode: browser                     # mutually exclusive with API keys/prices
+    account_id: "1000002"             # required; bot's numeric X ID, quoted
+    cdp_url: http://host.docker.internal:9222  # required; external logged-in browser CDP endpoint
+    enabled: true                     # default true
+    max_operations_per_wake: 30       # default 30, range 1–100
+    min_interval_seconds: 3           # default 3, range 1–60
+    timeout_seconds: 30               # default 30
+    pause_hours: 12                   # default 12, range 1–168
+```
+
+- Needs no extra dependencies (pure Python standard-library CDP client). Run an external Chromium/Chrome/Edge browser with `--remote-debugging-port=9222` (and a dedicated `--user-data-dir`) that you signed into manually.
+- Read-only in 0.18.0 (mentions, `x_read_timeline`, `x_search`, `image_view`, `sticker_save`); no posting, replying, reposting or X Chat DMs. `x-auth` and `x-chat` do not apply.
+- `cdp_url` rejects credentials, queries and fragments; `http://` and `ws://` allow only `localhost`, `127.0.0.1`, `::1`, `host.docker.internal` or a single-label Docker service name (such as `browser`).
+- Login redirects, account mismatches, challenge/lock pages or HTTP 429 pause only X for `pause_hours` without retrying or bypassing. Non-API automation carries X account suspension risk; test on a separate account first.
+
 ### telegram
 
 ```yaml

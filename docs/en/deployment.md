@@ -142,7 +142,7 @@ docker compose run --rm bot python -m vessel check --data /data
 
 - **model** — a tool call and its replay, which verifies native reasoning data round-trips, then a 64×64 test image to verify image input; with `provider.thinking` configured, every level is called once;
 - **memory** — writes `public/vessel-check.md`, reads it back, lists and searches;
-- **X** — confirms the token belongs to `account_id`;
+- **X** — in API mode, confirms the token belongs to `account_id`; in browser mode (`mode: browser`), opens X over `cdp_url` read-only and confirms the logged-in account matches `account_id` (no `x_tokens.json`, zero API cost);
 - **Telegram** — confirms the token works and no webhook is set; for each listed group, that the bot is a member and may speak;
 - **Bilibili** — verifies reachability (WBI signing keys) and reports login status (masked UID and remaining days), warning without failing when not signed in, expired, or within 14 days of expiry;
 - **drawing** — only with `--draw`: one image per configured model.

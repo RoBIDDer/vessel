@@ -155,6 +155,27 @@ adapters:
 
 请对照 X 当前的价目表调整；默认值是偏保守的估计。
 
+**实验性网页脚本模式（`mode: browser`，只读）**：
+
+```yaml
+adapters:
+  x:
+    kind: x                           # 必需
+    mode: browser                     # 与 API 密钥和价格配置互斥
+    account_id: "1000002"             # 必需；Bot 自己的 X 数字 ID，加引号
+    cdp_url: http://host.docker.internal:9222  # 必需；外部已登录浏览器的 CDP 地址
+    enabled: true                     # 默认 true
+    max_operations_per_wake: 30       # 默认 30，范围 1–100
+    min_interval_seconds: 3           # 默认 3，范围 1–60
+    timeout_seconds: 30               # 默认 30
+    pause_hours: 12                   # 默认 12，范围 1–168
+```
+
+- 无需安装任何额外依赖（纯 Python 标准库 CDP 客户端）。只需在宿主机或独立容器运行开启 `--remote-debugging-port=9222`（搭配独立 `--user-data-dir`）的 Chromium/Chrome/Edge，由主人手动登录 Bot 的 X 账号即可。
+- 0.18.0 为只读（提及轮询、`x_read_timeline`、`x_search`、`image_view`、`sticker_save`）；不含发帖、回复、转发和网页私信，`x-auth` / `x-chat` 不适用。
+- `cdp_url` 拒绝带用户名、密码、查询串或片段；`http://` 和 `ws://` 仅允许 `localhost`、`127.0.0.1`、`::1`、`host.docker.internal` 或单段 Docker 服务名（如 `browser`）。
+- 遇到登录跳转、账号不符、人机验证/锁号页或 HTTP 429 立刻仅暂停 X `pause_hours` 小时，不重试也不绕过。非 API 自动化存在封号风险，建议先用独立测试号。
+
 ### telegram
 
 ```yaml

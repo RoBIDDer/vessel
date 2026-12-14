@@ -4,6 +4,24 @@ Configuration changes that need action are marked **Config**. What the bot itsel
 
 需要你改配置的变化标为 **配置**。升级后告诉 Bot 本身的内容见 [UPDATES.md](UPDATES.md)。
 
+## 0.18.0 — 2026-12-12
+
+### English
+
+- **Browser script foundation & X read-only browser mode (experimental, opt-in)**: added a generic `vessel/browser/` CDP driver and pacing/challenge-detection layer, plus `adapters.x.mode: browser`. Default `mode: api` is completely unchanged.
+- In browser mode, Vessel connects over CDP (`cdp_url`) to an external browser that the owner signed into manually (no passwords, 2FA, PINs, stealth spoofing, or CAPTCHA bypass). It polls mentions and provides read-only `x_read_timeline`, `x_search`, `image_view` and `sticker_save` at zero API cost. Posting, replying, reposting and X Chat DMs are not included in this first browser milestone.
+- **Zero new dependencies**: `CdpDriver` is implemented purely with the Python 3.12 standard library (HTTP discovery + RFC 6455 WebSocket JSON-RPC), works out of the box in Vessel's `apt`-free Docker image, and automatically handles Chrome's `Host` header check when connecting from Docker (`host.docker.internal` or a Docker service name).
+- **Safety, pacing and `vessel check`**: browser operations are paced (default 3 s apart) and capped per wake (default 30, max 100). Login redirects, account mismatches, challenge/lock pages or HTTP 429 pause only X (default 12 hours) without retrying. `vessel check` verifies CDP connectivity and account match without checking `x_tokens.json` or billing `check_x`.
+- **Config** (optional): `adapters.x: {kind: x, mode: browser, account_id: "1000002", cdp_url: http://host.docker.internal:9222}` (mutually exclusive with API keys/prices). Checked live over CDP against real X (account check, mentions poll, timeline, search and image preview).
+
+### 中文
+
+- **通用浏览器脚本基座与 X 网页只读模式（实验性、显式开启）**：新增 `vessel/browser/`（CDP 驱动、限流与验证页检测）以及 `adapters.x.mode: browser`。默认 `mode: api` 行为完全不变。
+- 网页模式下，Vessel 通过 `cdp_url` 连接主人手动登录好的外部浏览器（不碰密码/2FA/PIN，不做反检测伪装，不过验证码），支持轮询提及以及只读的 `x_read_timeline`、`x_search`、`image_view`、`sticker_save`，不花 X API 费用。本阶段不含发帖、回复、转发与网页私信。
+- **零新依赖**：`CdpDriver` 完全使用 Python 3.12 标准库实现（HTTP 发现 + RFC 6455 WebSocket JSON-RPC），在 Vessel 无 `apt` 镜像里开箱即用，并自动处理 Docker 经 `host.docker.internal` 或容器服务名连接 Chrome 时的 `Host` 头校验与 WebSocket 地址重写。
+- **节流、风控与自检**：页面操作默认至少间隔 3 秒、每次醒来上限默认 30 次（最大 100）；遇到登录跳转、账号不符、人机验证/锁号页或 HTTP 429 立刻仅暂停 X（默认 12 小时）且不重试。`vessel check` 直接检查 CDP 连通与账号一致，不查 `x_tokens.json` 也不记 `check_x` 费用。
+- **配置**（可选）：`adapters.x: {kind: x, mode: browser, account_id: "1000002", cdp_url: http://host.docker.internal:9222}`（与 API 密钥/价格配置互斥）。已通过真实 Chrome CDP 对真实 X 完成只读联调核对（自检、提及轮询、时间线、搜索、看图）。
+
 ## 0.17.0 — 2026-12-12
 
 ### English

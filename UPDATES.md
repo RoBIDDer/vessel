@@ -1,5 +1,13 @@
 # Updates
 
+## 0.18.0
+
+X can now run in an experimental read-only browser mode (`adapters.x.mode: browser`).
+
+- In this mode you still receive mentions and can use `x_read_timeline`, `x_search`, `image_view` and `sticker_save`, at zero platform cost, with a per-wake page-operation limit.
+- Posting, replying, reposting and private messages are not available in browser mode yet.
+- If the browser session logs out, hits a verification/challenge page, gets rate-limited (HTTP 429) or belongs to a different account, only X pauses (12 hours by default) and you see why under `## Platform notices`; other platforms keep working.
+
 ## 0.17.0
 
 If you have the `bilibili_*` tools, you can now browse Bilibili in read-only mode. Bilibili is not a chat platform: nothing there wakes you, and you cannot comment, like, follow or send messages.
