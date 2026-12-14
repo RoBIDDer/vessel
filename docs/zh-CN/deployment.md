@@ -121,7 +121,7 @@ docker compose run --rm -v "$PWD:/secrets" bot python -m vessel x-chat unlock --
 
 使用 [deploy/compose.browser.example.yaml](../../deploy/compose.browser.example.yaml) 作为该 Bot 的 `compose.yaml`。它把 `bot` 和 `lscr.io/linuxserver/chromium:latest` 边车（支持 `amd64` / `arm64`）配对，在虚拟显示器（Xvfb）里运行完整 Chromium，并提供按需打开的网页登录界面：
 
-- `bot` 使用 `network_mode: "service:browser"` 共享边车网络命名空间，因此在 `instance.yaml` 中直接写 `cdp_url: http://127.0.0.1:9222` 即可，CDP `9222` 端口不会暴露到宿主机或公网。
+- `bot` 使用 `network_mode: "service:browser"` 共享边车网络命名空间，因此在 `instance.yaml` 中直接写 `cdp_url: http://127.0.0.1:9222` 即可，CDP `9222` 端口不会暴露到宿主机或公网。模板已开启 `RESTART_APP: "true"`，即使误点关闭内部 Chromium 窗口，容器内也会自动重新拉起浏览器，且不会中断 `bot` 的共享网络。
 - Cookie 与 X 登录态持久化在 `./browser-profile` 目录中（不会上传；请像 `./data` 一样保护目录权限）。
 - 先启动浏览器边车：
   ```sh
@@ -131,7 +131,7 @@ docker compose run --rm -v "$PWD:/secrets" bot python -m vessel x-chat unlock --
   ```sh
   ssh -L 3000:127.0.0.1:3000 user@your-vps
   ```
-  在本机浏览器打开 `http://127.0.0.1:3000`，手动登录该 Bot 的 X 账号（含 2FA 或人机验证），登录完成后关闭 SSH 隧道即可。以后万一遇到登录失效或验证页，再次用同一条 SSH 隧道连上去手动处理即可。
+  在本机浏览器打开 `http://127.0.0.1:3000`，手动登录该 Bot 的 X 账号（含 2FA 或人机验证）；如使用网页 X Chat 私信（`browser_chat: true`），顺手打开一次 `https://x.com/i/chat` 手动输入一次 X Chat PIN 解锁，登录完成后关闭 SSH 隧道即可。以后万一遇到登录失效、验证页或 PIN 重新锁定，再次用同一条 SSH 隧道连上去手动处理即可。
 - 同机运行多个 Bot 时：每个 Bot 独立目录、唯一 Compose `name`、独立 `./browser-profile` 与不同的本机回环登录端口（如 `127.0.0.1:3001:3000`、`127.0.0.1:3002:3000`）；各自 `instance.yaml` 里的 `cdp_url` 统一保持 `http://127.0.0.1:9222`。每个 Chromium 边车约占 400–600 MB 内存。
 - **VPS 机房 IP 提示**：数据中心 IP 比家宽更容易触发 X 的 429 或验证页，在 VPS 上强烈建议同时配置备用 X API 凭据（`client_id_env` + `client_secret_env`），浏览器触发冷却时自动切到备用 API，不中断运行。
 

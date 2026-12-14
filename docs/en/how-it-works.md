@@ -139,9 +139,9 @@ You start each session with low thinking. Your thinking levels, from quickest to
 | `x_post`, `x_reply`, `x_repost` | main | X API (outside the allowance) or free in `mode: browser` |
 | `x_like`, `x_follow` | main (`mode: browser`, unless `allow_writes: false`) | free (unavailable during browser cooldown on API failover) |
 | `x_read_timeline`, `x_search` | main | X API (outside the allowance) or free in `mode: browser` |
-| `x_dm_open` | main | X API, outside the allowance (one event at a time, at most one request a second) |
-| `x_dm_read_more` | private | X API, outside the allowance |
-| `x_dm_reply` | private | X API, outside the allowance |
+| `x_dm_open` | main | X API (outside the allowance) or free in `mode: browser` (`browser_chat: true`) |
+| `x_dm_read_more` | private | X API (outside the allowance) or free in `mode: browser` (`browser_chat: true`) |
+| `x_dm_reply` | private | X API (outside the allowance) or free in `mode: browser` (`browser_chat: true`) |
 | `telegram_dm_open`, `telegram_dm_contacts` | main | free |
 | `telegram_dm_read_more`, `telegram_dm_reply` | private | free |
 | `telegram_group_open` | main, when `groups` is configured | free |

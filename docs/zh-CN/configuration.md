@@ -166,6 +166,7 @@ adapters:
     cdp_url: http://host.docker.internal:9222  # 必需；外部已登录浏览器的 CDP 地址
     enabled: true                     # 默认 true
     allow_writes: true                # 默认 true；设为 false 可保持只读
+    browser_chat: true                # 默认 true；设为 false 可关闭网页 X Chat 私信
     # max_operations_per_wake: 30     # 可选；默认不限次（设置时范围 1–100）
     min_interval_seconds: 3           # 默认 3，范围 1–60
     timeout_seconds: 30               # 默认 30
@@ -179,8 +180,8 @@ adapters:
 ```
 
 - 无需安装任何额外依赖（纯 Python 标准库 CDP 客户端）。在无显示器 VPS 上，推荐使用 [deploy/compose.browser.example.yaml](../../deploy/compose.browser.example.yaml) 的 Docker Chromium 边车（通过 `network_mode: "service:browser"` 直接填 `cdp_url: http://127.0.0.1:9222`，SSH 隧道网页登录）；在个人桌面电脑上，也可在宿主机用 `--remote-debugging-port=9222` 搭配独立 `--user-data-dir` 启动 Chrome/Chromium/Edge 并填 `cdp_url: http://host.docker.internal:9222`。详见[部署指南](deployment.md#x-网页脚本模式docker-边车与桌面-chrome)。
-- 支持提及轮询、`x_read_timeline`、`x_search`、`image_view`、`sticker_save`，以及默认开启的公开写操作 `x_post`、`x_reply`、`x_repost`（发帖和回复最多附带 4 张图，内存 `DataTransfer` 传图）、`x_like` 和 `x_follow`（设为 `allow_writes: false` 可保持只读）。X Chat 私信继续只走 API。
-- **主备自动切换（`XHybridAdapter`）**：在 `mode: browser` 下同时配置 `client_id_env` 和 `client_secret_env`（及任意标准 X API 选项如 `prices`、`poll`、`chat_keys_env`/`chat_key_version_env`）时，公开读写优先走浏览器（`$0`），遇到通道故障（掉登录、验证页、HTTP 429、CDP 断连/超时、解析失败）自动将浏览器冷却并切到备用 X API；冷却截止时间持久化在 `adapter_data.x.browser_paused_until`，到期自动切回浏览器；已提交但结果不明的浏览器写操作绝不用 API 重发，仅走 GET 对账；冷却期间 `x_like` 和 `x_follow` 返回明确不可用提示；X Chat 私信始终走 API。纯浏览器模式（不配 OAuth 凭据）继续拒绝 `x-auth` / `x-chat`，混合模式两者均可直接使用。
+- 支持提及轮询、`x_read_timeline`、`x_search`、`image_view`、`sticker_save`，默认开启的公开写操作（`x_post`、`x_reply`、`x_repost` 最多 4 张图内存 `DataTransfer` 传图、`x_like`、`x_follow`），以及网页 X Chat 私信（`x_dm_open`、`x_dm_read_more`、`x_dm_reply`、陌生人消息请求与私信看图；设 `browser_chat: false` 可关闭网页私信，设 `allow_writes: false` 可保持只读）。需由主人在浏览器中手动打开 X Chat 输入一次 PIN 解锁；Vessel 绝不保存或输入 PIN。
+- **主备自动切换（`XHybridAdapter`）**：在 `mode: browser` 下同时配置 `client_id_env` 和 `client_secret_env`（及任意标准 X API 选项如 `prices`、`poll`、`chat_keys_env`/`chat_key_version_env`）时，公开读写与（`browser_chat: true` 时的）X Chat 私信均优先走浏览器（`$0`），遇到通道故障自动冷却浏览器并切到备用 X API；若仅 X Chat 被 PIN 锁定，则只冷却浏览器私信（`adapter_data.x.browser_chat_paused_until`）并将私信切备用 API，公开操作继续走浏览器 `$0`。已提交但结果不明的写操作与私信回复绝不用 API 重发，仅走对账；冷却期间 `x_like` 和 `x_follow` 返回明确不可用提示。纯浏览器模式继续拒绝 `x-auth` / `x-chat`，混合模式两者均可直接使用。
 - `cdp_url` 拒绝带用户名、密码、查询串或片段；`http://` 和 `ws://` 仅允许 `localhost`、`127.0.0.1`、`::1`、`host.docker.internal` 或单段 Docker 服务名（如 `browser`）。
 - 未配置备用 X API 时，遇到登录跳转、账号不符、人机验证/锁号页或 HTTP 429 立刻仅暂停 X `pause_hours` 小时，不重试也不绕过。非 API 自动化存在封号风险，建议先用独立测试号。
 

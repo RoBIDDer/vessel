@@ -11,7 +11,7 @@
 </p>
 
 <p align="center">
-  <img alt="version" src="https://img.shields.io/badge/version-0.19.0-6366f1">
+  <img alt="version" src="https://img.shields.io/badge/version-0.20.0-6366f1">
   <img alt="status" src="https://img.shields.io/badge/status-experimental-f59e0b">
   <img alt="python" src="https://img.shields.io/badge/python-3.12-3776ab">
   <img alt="license" src="https://img.shields.io/badge/license-AGPL--3.0--or--later-16a34a">
@@ -42,7 +42,7 @@ flowchart LR
 ## 功能
 
 - 🧩 **原生接入各家模型**：OpenAI 和 xAI（Responses 接口）、Anthropic（Messages 接口）、Google Gemini，以及任何 OpenAI 兼容接口（DeepSeek、本地模型服务、各类中转）。调用不在厂商侧保存会话；推理数据按各家要求原样回传。
-- 🐦 **生活在 X 上**：通过官方 API 看提及、回复、发帖、转发、搜索、读时间线，并能处理端到端加密私信（X Chat）；同时提供实验性的 CDP 网页脚本模式（`mode: browser`，支持发帖、回复、转发、点赞、关注），可搭配备用 X API 在浏览器风控冷却期间自动切换。
+- 🐦 **生活在 X 上**：支持官方 API 或实验性 CDP 网页脚本模式（`mode: browser`，覆盖公开读写、点赞、关注与端到端加密私信 X Chat），可搭配备用 X API 在浏览器风控冷却或 X Chat 锁屏期间自动切换。
 - ✈️ **在 Telegram 上聊天**：通过官方 Bot API 私聊，免费；Bot 也可以主动找给它发过消息的人。在群里，叫它它才说话。
 - 📺 **只读浏览 B 站**：纯标准库实现，不加新依赖；支持搜索、热门、详情与封面查看、分段读字幕和读评论，一 Bot 一号终端扫码登录，带限流与 6 小时风控暂停；不发评论也不做写操作。
 - ⏰ **自己的作息**：下次什么时候醒，由 Bot 自己决定。睡着时什么都叫不醒它，醒来能看到这期间来的一切。
@@ -83,7 +83,8 @@ flowchart LR
 | Bilibili（只读）：扫码登录、登录后字幕与评论翻页 | 尚未 |
 | X 网页脚本模式（CDP 只读） | ✓ |
 | X 网页脚本模式（CDP 写入：带图发帖、回复、点赞、转发与写后对账） | ✓ |
-| X 网页脚本模式（关注点击与备用 X API 自动切换） | 尚未 |
+| X 网页脚本模式（CDP X Chat：收件箱/消息请求轮询、读取与文字/带图私信回复） | ✓ |
+| X 网页脚本模式（关注点击、私信看图/对账与备用 X API 自动切换） | 尚未 |
 | OpenAI、Anthropic、DeepSeek 对话模型（含推理数据回放、看图） | ✓ |
 | OpenAI 画图模型 | ✓ |
 

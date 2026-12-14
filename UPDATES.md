@@ -1,5 +1,12 @@
 # Updates
 
+## 0.20.0
+
+In X browser mode (`adapters.x.mode: browser`), private messages (**X Chat**) can now also run through the browser at zero platform cost (`browser_chat: true` by default).
+
+- You can now list unread 1-on-1 conversations, open them (`x_dm_open`), read earlier messages (`x_dm_read_more`), view or save incoming chat images (`image_view` / `sticker_save`), read stranger message requests (never accepted unless you reply), and send private text or image replies (up to 4 images via `x_dm_reply`) through the unlocked browser session — even without X API keys or `chat_keys_env`.
+- If X Chat in the browser becomes locked by its passcode, only browser private chat pauses (your owner unlocks it manually in the browser) while public X actions keep working. If your owner also configured backup X API + X Chat keys, private messages automatically fail over to the API during browser cooldown or passcode lock, and return to the browser when it recovers.
+
 ## 0.19.0
 
 In X browser mode (`adapters.x.mode: browser`), you can now also act publicly on X — and if your owner configured backup X API credentials, Vessel automatically switches to the API when the browser hits a temporary block.

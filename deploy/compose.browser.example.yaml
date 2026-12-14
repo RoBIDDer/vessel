@@ -18,6 +18,7 @@ name: vessel-example            # change per bot; must be unique on this machine
 services:
   browser:
     image: lscr.io/linuxserver/chromium:latest
+    hostname: vessel-browser    # keeps Chromium's profile SingletonLock valid across recreates
     shm_size: "1gb"             # prevents Chromium tab crashes on heavy web apps
     security_opt:
       - seccomp:unconfined      # needed for Chromium's sandbox inside Linux containers
@@ -25,6 +26,9 @@ services:
       PUID: "1000"
       PGID: "1000"
       TZ: UTC
+      # Automatically relaunch Chromium inside the container if someone closes its window,
+      # without restarting the container (preserving bot's shared network namespace).
+      RESTART_APP: "true"
       # Chrome 136+ requires an explicit --user-data-dir alongside --remote-debugging-port.
       CHROME_CLI: "--remote-debugging-port=9222 --user-data-dir=/config/vessel-profile https://x.com/home"
       # Optional: add HTTP basic auth to the web login UI if other local users share this host.
@@ -45,7 +49,7 @@ services:
   bot:
     build:
       context: /path/to/Vessel  # your checkout of this repository
-    image: vessel:0.19.0        # tag with the version you built
+    image: vessel:0.20.0        # tag with the version you built
     network_mode: "service:browser"
     depends_on:
       - browser

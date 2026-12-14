@@ -121,7 +121,7 @@ Optional. Instead of (or as the zero-cost primary channel in front of) X API, a 
 
 Use [deploy/compose.browser.example.yaml](../../deploy/compose.browser.example.yaml) as your `compose.yaml`. It pairs `bot` with a `lscr.io/linuxserver/chromium:latest` sidecar (multi-arch `amd64`/`arm64`) that runs full Chromium inside a virtual display (Xvfb) with an on-demand web desktop login UI:
 
-- `bot` uses `network_mode: "service:browser"`, so in `instance.yaml` set `cdp_url: http://127.0.0.1:9222`. CDP port `9222` stays private inside the pod and is never exposed on the host or public network.
+- `bot` uses `network_mode: "service:browser"`, so in `instance.yaml` set `cdp_url: http://127.0.0.1:9222`. CDP port `9222` stays private inside the pod and is never exposed on the host or public network. `RESTART_APP: "true"` automatically relaunches Chromium inside the container if its window is accidentally closed, without dropping the shared network namespace.
 - Cookies and the X session persist in `./browser-profile` (never uploaded; keep permissions tight, like `./data`).
 - Start the browser sidecar first:
   ```sh
@@ -131,7 +131,7 @@ Use [deploy/compose.browser.example.yaml](../../deploy/compose.browser.example.y
   ```sh
   ssh -L 3000:127.0.0.1:3000 user@your-vps
   ```
-  Open `http://127.0.0.1:3000` in your local browser, sign in manually to the bot's X account (including any 2FA or verification challenge), and close the SSH tunnel when done. If X ever asks for verification again later, reopen the same SSH tunnel to resolve it manually.
+  Open `http://127.0.0.1:3000` in your local browser, sign in manually to the bot's X account (including any 2FA or verification challenge), and if using browser X Chat (`browser_chat: true`), open `https://x.com/i/chat` once to enter your X Chat passcode so the browser profile remembers the unlocked key. Close the SSH tunnel when done. If X ever asks for verification or your passcode again later, reopen the same SSH tunnel to resolve it manually.
 - Running multiple bots on one VPS: give each bot its own folder, unique Compose `name`, its own `./browser-profile`, and a distinct loopback port (`127.0.0.1:3001:3000`, `127.0.0.1:3002:3000`, ...). Inside each bot's `instance.yaml`, `cdp_url` stays `http://127.0.0.1:9222`. Budget roughly 400–600 MB RAM per Chromium sidecar.
 - **VPS datacenter IP note**: datacenter IPs trigger X rate limits and verification challenges more often than residential connections. On a VPS, pairing `mode: browser` with optional backup X API credentials (`client_id_env` + `client_secret_env`) is strongly recommended so Vessel automatically fails over to the API during browser cooldowns.
 

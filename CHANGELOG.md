@@ -4,6 +4,22 @@ Configuration changes that need action are marked **Config**. What the bot itsel
 
 需要你改配置的变化标为 **配置**。升级后告诉 Bot 本身的内容见 [UPDATES.md](UPDATES.md)。
 
+## 0.20.0 — 2026-12-13
+
+### English
+
+- **X browser private messages (`XBrowserChat`, zero API cost)**: `adapters.x.mode: browser` now supports end-to-end encrypted X Chat directly through the owner's unlocked browser session (`browser_chat: true` by default; set `browser_chat: false` to disable). Pure browser mode can now receive unread 1-on-1 DMs and stranger message requests (read-only until replied, max 10/wake), run `x_dm_open`, `x_dm_read_more`, `x_dm_reply` (text and up to 4 images via `DataTransfer`), view/save decrypted `blob:` chat images (`image_view` / `sticker_save`), and reconcile post-commit ambiguous sends — without OAuth or `chat_keys_env`. Vessel never asks for, stores, or types the X Chat passcode.
+- **Shadow DOM & async evaluation in `CdpDriver`**: added open Shadow DOM traversal (`queryDeep` and shadow-piercing `elementFromPoint` hit-testing for `xchatEmbedRoute` / `xchatEmbedOverlays`), `scroll_top` step action, shadow visible-text capture for block/lock detection, and `evaluate` (`awaitPromise: true` → `PageSnapshot.evaluated`). Zero new dependencies.
+- **Hybrid X Chat failover (`XHybridAdapter`)**: when both `mode: browser` (`browser_chat: true`) and backup X API + X Chat keys are configured, X Chat runs browser-first at `$0` and automatically fails over to backup X API + `chatxdk` on browser channel failures or X Chat passcode lock (`browser_chat_paused_until`, independent from public browser actions so public posts/timeline stay `$0` when only X Chat is passcode-locked). Post-commit ambiguous replies never double-send via API.
+- **Docker Chromium sidecar reliability**: added `RESTART_APP: "true"` and `hostname: vessel-browser` to [deploy/compose.browser.example.yaml](deploy/compose.browser.example.yaml) so Chromium auto-relaunches inside the container if its window is closed and never hits cross-host `SingletonLock` popups across container recreates. Live-checked for Docker sidecar recovery, X Chat inbox/requests polling (`/i/chat/requests`), `x_dm_read_more`, and text + PNG `x_dm_reply` against real X Chat; live chat image `fetch_image` and hybrid API failover are not yet live-checked.
+
+### 中文
+
+- **X 网页模式私信（`XBrowserChat`，零 API 费用）**：`adapters.x.mode: browser` 现在默认支持通过已手动解锁的浏览器会话收发端到端加密 X Chat 私信（`browser_chat: true`，可显式设为 `false` 关闭）。纯浏览器模式无需 OAuth 与 `chat_keys_env` 即可拉取一对一未读会话与陌生人消息请求（只读不自动接受，每轮最多 10 个）、调用 `x_dm_open` / `x_dm_read_more` / `x_dm_reply`（文字与最多 4 张图，内存 `DataTransfer` 传图）、查看/收藏已解密的 `blob:` 私信图片（`image_view` / `sticker_save`）并支持写后对账。Vessel 绝不询问、保存或输入 X Chat PIN。
+- **`CdpDriver` 开放 Shadow DOM 与异步求值**：新增开放 Shadow DOM 穿透定位与点击命中测试（适配 `xchatEmbedRoute` / `xchatEmbedOverlays`）、`scroll_top` 向上滚动加载、Shadow DOM 文本采集以及 `evaluate` 异步结果回传（`PageSnapshot.evaluated`），零新增依赖。
+- **混合模式私信主备切换（`XHybridAdapter`）**：同时配置 `mode: browser`（`browser_chat: true`）与备用 X API / X Chat 密钥时，私信默认浏览器优先（`$0`），遇浏览器故障或 X Chat PIN 锁定时自动无感切到备用 X API + `chatxdk`；PIN 锁屏仅冷却浏览器私信（`browser_chat_paused_until`），公开操作继续走浏览器 `$0`；已提交但结果不明的私信回复绝不经备用 API 重发。
+- **Docker Chromium 边车稳定性**：[deploy/compose.browser.example.yaml](deploy/compose.browser.example.yaml) 新增 `RESTART_APP: "true"` 与 `hostname: vessel-browser`，误关内部 Chromium 窗口会自动在容器内拉起且不中断 Bot 共享网络，重建容器也不会卡 `SingletonLock` 弹窗。已完成边车自动拉起、2026 X Chat 收件箱与陌生人请求（`/i/chat/requests`）轮询、`x_dm_read_more` 以及纯文/带图 `x_dm_reply` 实机联调；私信看图与混合主备切换待实测。
+
 ## 0.19.0 — 2026-12-13
 
 ### English

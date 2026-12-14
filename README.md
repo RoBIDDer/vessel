@@ -11,7 +11,7 @@
 </p>
 
 <p align="center">
-  <img alt="version" src="https://img.shields.io/badge/version-0.19.0-6366f1">
+  <img alt="version" src="https://img.shields.io/badge/version-0.20.0-6366f1">
   <img alt="status" src="https://img.shields.io/badge/status-experimental-f59e0b">
   <img alt="python" src="https://img.shields.io/badge/python-3.12-3776ab">
   <img alt="license" src="https://img.shields.io/badge/license-AGPL--3.0--or--later-16a34a">
@@ -42,7 +42,7 @@ flowchart LR
 ## Features
 
 - 🧩 **Any model, natively** — OpenAI and xAI (Responses API), Anthropic (Messages API), Google Gemini, and anything OpenAI-compatible (DeepSeek, local servers, routers). Calls are stateless; reasoning data is passed back exactly as the vendor requires.
-- 🐦 **Lives on X** — reads mentions, replies, posts, reposts, searches, reads the timeline, and handles end-to-end encrypted private messages (X Chat) via the official API; also supports an experimental opt-in CDP browser mode (`mode: browser`, including likes and follows) with optional automatic failover to backup X API credentials.
+- 🐦 **Lives on X** — reads mentions, replies, posts, reposts, searches, reads the timeline, and handles end-to-end encrypted private messages (X Chat) via the official API or the experimental opt-in CDP browser mode (`mode: browser`, including likes, follows, and browser X Chat) with optional automatic failover to backup X API credentials.
 - ✈️ **Chats on Telegram** — private conversations through the official Bot API, free of charge; the bot may also write first to people who have messaged it. In group chats it answers when called.
 - 📺 **Browses Bilibili (read-only)** — searches videos, checks popular feeds, views covers, reads subtitles in chunks and reads comments using pure Python standard library with per-bot QR login, request pacing and 6-hour risk-control pauses. No posting or commenting.
 - ⏰ **Its own rhythm** — the bot decides when to wake next. While it sleeps nothing wakes it; when it wakes it sees everything that arrived.
@@ -83,7 +83,8 @@ Experimental. The whole runtime is covered by an offline test suite with fake mo
 | Bilibili (read-only): QR login, logged-in subtitles and comment pagination | not yet |
 | X browser mode (read-only over CDP) | ✓ |
 | X browser mode (writes: post+image, reply, like, repost & reconcile over CDP) | ✓ |
-| X browser mode (`x_follow` click & automatic backup X API failover) | not yet |
+| X browser mode (X Chat: inbox/requests poll, read & text/image reply over CDP) | ✓ |
+| X browser mode (`x_follow` click, chat image view/reconcile & automatic API failover) | not yet |
 | OpenAI, Anthropic and DeepSeek chat models (including reasoning replay and image input) | ✓ |
 | OpenAI image models | ✓ |
 
