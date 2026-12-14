@@ -39,7 +39,7 @@ UNTIL = NOW + timedelta(hours=2)
 
 def hybrid(tmp_path: Path, driver: FakeBrowserDriver, transport: FakeTransport, *, chat: bool = False,
            writes: bool = True) -> XHybridAdapter:
-    return XHybridAdapter(platform(driver, transport, allow_writes=writes),
+    return XHybridAdapter(platform(driver, transport, allow_writes=writes, browser_chat=False),
                           adapter(tmp_path, transport, **(CHAT if chat else {})))
 
 
@@ -321,12 +321,17 @@ def test_dm_poll_merge_private_routing_and_checkpoints(tmp_path: Path, monkeypat
     monkeypatch.setattr(bot.api, "reconcile", reconcile)
     monkeypatch.setattr(bot.api, "fetch_image", fetch)
     monkeypatch.setattr(bot.api, "conversation_done", done)
-    scope = Scope("dm", "x", "chat", AUTHOR)
-    for name in ("x_dm_open", "x_dm_read_more", "x_dm_reply"):
-        call = ToolCall("test", name, {"text": "example"})
+    conversation = f"{ACCOUNT}:{AUTHOR}"
+    scope = Scope("dm", "x", conversation, AUTHOR)
+    monkeypatch.setattr(bot.api, "private_listing", lambda: [{"conversation": conversation}])
+    fixed = {"recipient_id": AUTHOR, "conversation_id": conversation}
+    for name, args in (("x_dm_open", {"conversation": conversation, "count": 1}),
+                       ("x_dm_read_more", {**fixed, "count": 1}), ("x_dm_reply", {**fixed, "text": "example"})):
+        current = Scope("main") if name == "x_dm_open" else scope
+        call = ToolCall("test", name, args)
         assert bot.price(call) == bot.api.price(call)
-        assert bot.execute(call, scope, max_cost=1) == execute.return_value
-        execute.assert_called_with(call, scope, max_cost=1)
+        assert bot.execute(call, current, max_cost=1) == execute.return_value
+        execute.assert_called_with(call, current, max_cost=1)
     assert bot.reconcile(attempt("x_dm_reply", text="example"), NOW) == reconcile.return_value
     assert bot.fetch_image({"kind": "x_chat"}, original=True) == fetch.return_value
     bot.conversation_done(scope)

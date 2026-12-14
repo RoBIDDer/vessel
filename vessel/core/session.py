@@ -348,7 +348,10 @@ class SessionRunner:
                 return ToolResult({"id": item["id"], "name": item["name"]})
             except Exception:
                 return ToolResult("Image could not be saved; try again later", error=True)
-        token = self.budget.reserve("image_view", adapter.price(ToolCall(call.id, "image_view", {"kind": source["kind"]})), now)
+        pricing = {"kind": source["kind"]}
+        if source.get("source"):
+            pricing["source"] = source["source"]
+        token = self.budget.reserve("image_view", adapter.price(ToolCall(call.id, "image_view", pricing)), now)
         if token is None:
             return ToolResult("Insufficient budget", error=True)
         try:
@@ -697,6 +700,12 @@ class SessionRunner:
                 result = replace(result, data={**(result.data if isinstance(result.data, dict) else {}),
                     "messages": body})
         if scope.kind == "main":
+            # Some adapters checkpoint private bodies separately from the main tool result.
+            opened_dms = {(item.conversation_id, item.user_id) for item in result.opened if item.kind == "dm"}
+            unclaimed = getattr(adapter, "unclaimed_events", None)
+            if opened_dms and unclaimed is not None:
+                self._receive(adapter, tuple(event for event in unclaimed()
+                                             if (event.conversation_id, event.author_id) in opened_dms), scope, now)
             for opened in result.opened:
                 key = (opened.kind, adapter.name, opened.conversation_id)
                 previous = self.opened.get(key)

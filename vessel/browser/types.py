@@ -1,6 +1,7 @@
 """In-memory browser captures and sanitized failures."""
 
 from dataclasses import dataclass, field
+from typing import Any
 
 
 @dataclass(frozen=True)
@@ -19,6 +20,7 @@ class BrowserStep:
     optional: bool = False
     commit: bool = False
     timeout_seconds: float | None = None
+    preflight_evaluate: str | None = None
 
 
 @dataclass(frozen=True)
@@ -38,6 +40,8 @@ class PageSnapshot:
     cookies: dict[str, str]
     responses: tuple[CapturedResponse, ...] = ()
     committed: bool | None = None
+    skipped_steps: tuple[int, ...] = field(default=(), kw_only=True)
+    evaluated: Any = None
 
 
 class BrowserError(Exception):

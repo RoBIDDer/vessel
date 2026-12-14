@@ -8,6 +8,29 @@ STATUS_URL = "https://x.com/i/status/{post_id}"
 USER_URL = "https://x.com/i/user/{user_id}"
 MEDIA_PREFIX = "https://pbs.twimg.com/"
 
+CHAT_URL = HOME_URL.removesuffix("/home") + "/i/chat"
+CHAT_CONVERSATION_URL = CHAT_URL + "/{conversation}"
+CHAT_PIN_PATHS = ("/i/chat/pin", "/messages/pin")
+CHAT_LOCK_MARKERS = ("enter your passcode", "enter passcode", "unlock your messages", "create a passcode",
+                     "passcode required")
+CHAT_SHADOW_HOST = '[data-testid="xchatEmbedRoute"]'
+CHAT_SHADOW_OVERLAYS = '[data-testid="xchatEmbedOverlays"]'
+CHAT_INBOX_PANEL = '[data-testid="dm-inbox-panel"]'
+CHAT_DROPDOWN_TRIGGER = '[data-testid="dm-inbox-dropdown-trigger"]'
+CHAT_DROPDOWN_UNREAD = '[data-testid="dm-inbox-dropdown-unread"]'
+CHAT_DROPDOWN_REQUESTS = '[data-testid="dm-inbox-dropdown-requests"]'
+CHAT_DROPDOWN_ALL = '[data-testid="dm-inbox-dropdown-all"]'
+CHAT_CONVERSATION_PANEL = '[data-testid="dm-conversation-panel"]'
+CHAT_MESSAGE_LIST = '[data-testid="dm-message-list"]'
+CHAT_MESSAGE_SCROLLER = '[data-testid="dm-message-scroller"]'
+CHAT_TEXTAREA = 'textarea[data-testid="dm-composer-textarea"]'
+CHAT_FILE_INPUT = 'input[data-testid="dm-composer-file-input"]'
+CHAT_SEND_BUTTON = '[data-testid="dm-composer-send-button"], [data-testid="dm-composer-form"] button[type="submit"]'
+CHAT_ACCEPT_BUTTON = ('[data-testid="dm-request-accept-button"], [data-testid*="accept-request"], '
+                      'button[data-testid*="accept"]')
+CHAT_ATTACHMENT_PREVIEW = ('[data-testid="dm-composer-attachment-preview"], '
+                           '[data-testid="dm-composer-container"] img[src^="blob:"]')
+
 TEXTAREA = '[data-testid="tweetTextarea_0"]'
 FILE_INPUT = 'input[data-testid="fileInput"]'
 ATTACHMENT_PREVIEW = '[data-testid="attachments"]'
@@ -76,6 +99,9 @@ CAPTURE_PATTERNS = {
     "tweet_detail": (GRAPHQL,),
     "user_by_rest_id": (GRAPHQL,),
 }
+for _operation in ("chat_inbox", "chat_conversation", "chat_send", "chat_media"):
+    WAIT_PATTERNS[_operation] = ()
+    CAPTURE_PATTERNS[_operation] = (GRAPHQL, VERIFY_CREDENTIALS)
 
 LOGIN_PATHS = ("/i/flow/login", "/login")
 CHALLENGE_PATHS = ("/account/access", "/account/login_challenge", "/i/flow/consent_flow")

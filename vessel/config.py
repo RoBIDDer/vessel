@@ -387,7 +387,8 @@ def adapter_config(platform: str, value: Any) -> Json:
             raise ConfigError("Telegram groups and blocked_groups must not overlap")
     elif isinstance(value, dict) and value.get("kind") == "x" and value.get("mode") == "browser":
         value = dict(table(value, {"kind", "mode", "enabled", "account_id", "cdp_url", "max_operations_per_wake",
-                                   "min_interval_seconds", "timeout_seconds", "pause_hours", "allow_writes"} | _X_API_KEYS,
+                                   "min_interval_seconds", "timeout_seconds", "pause_hours", "allow_writes",
+                                   "browser_chat"} | _X_API_KEYS,
                            {"kind", "mode", "account_id", "cdp_url"}, "adapter.x"))
         if platform != "x":
             raise ConfigError("X adapter name must be x")
@@ -396,6 +397,8 @@ def adapter_config(platform: str, value: Any) -> Json:
         value["cdp_url"] = cdp_endpoint(value["cdp_url"], "cdp_url")
         if not isinstance(value.setdefault("allow_writes", True), bool):
             raise ConfigError("X allow_writes must be boolean")
+        if not isinstance(value.setdefault("browser_chat", True), bool):
+            raise ConfigError("X browser_chat must be boolean")
         limit = value.setdefault("max_operations_per_wake", None)
         if limit is not None and integer(limit, "max_operations_per_wake") > 100:
             raise ConfigError("X max_operations_per_wake must not exceed 100")

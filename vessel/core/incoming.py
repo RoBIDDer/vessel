@@ -30,7 +30,9 @@ class IncomingImages:
         if source["kind"] == "x_post":
             identity = ("x_post", source["post_id"], source["media_key"])
         elif source["kind"] == "x_chat":
-            identity = ("x_chat", source["conversation_id"], source["event_id"], source["media_hash_key"])
+            attachment = (("browser", str(source["index"])) if source.get("source") == "browser"
+                          else ("api", source["media_hash_key"]))
+            identity = ("x_chat", source["conversation_id"], source["event_id"], *attachment)
         elif source["kind"] == "telegram_photo":
             identity = ("telegram_photo", source["conversation_id"], source["event_id"], source["file_id"])
         elif source["kind"] == "bilibili_cover":

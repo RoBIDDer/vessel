@@ -68,10 +68,11 @@ def test_api_default_and_explicit_mode(tmp_path: Path, monkeypatch: pytest.Monke
 def test_browser_settings_and_factory_without_credentials(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     assert adapter_config("x", SETTINGS) == {
         **SETTINGS, "max_operations_per_wake": None, "min_interval_seconds": 3.0, "pause_hours": 2.0,
-        "allow_writes": True,
+        "allow_writes": True, "browser_chat": True,
         "timeout_seconds": 30.0, "enabled": True,
     }
-    custom = {**SETTINGS, "enabled": False, "allow_writes": False, "timeout_seconds": 0.25, "pause_hours": 1.5,
+    custom = {**SETTINGS, "enabled": False, "allow_writes": False, "browser_chat": False,
+              "timeout_seconds": 0.25, "pause_hours": 1.5,
               "max_operations_per_wake": 100, "min_interval_seconds": 60}
     assert adapter_config("x", custom) == custom
     with pytest.raises(ConfigError, match="X adapter name must be x"):
@@ -130,7 +131,7 @@ def test_invalid_browser_settings(change: Json) -> None:
 
 def test_version_and_stdlib_browser_dependencies() -> None:
     metadata = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]
-    assert metadata["version"] == __version__ == "0.19.0"
+    assert metadata["version"] == __version__ == "0.20.0"
     assert all("playwright" not in name.lower() for name in metadata["dependencies"])
     assert "browser" not in metadata.get("optional-dependencies", {})
 
@@ -503,7 +504,7 @@ def test_identity_required_for_check_but_missing_evidence_does_not_discard_valid
     driver = FakeBrowserDriver([page, page])
     bot = platform(driver)
     assert bot.check() == (False, "X (browser): not logged in or account identity could not be read")
-    assert bot.poll({}).events[0].author_id == AUTHOR
+    assert bot.poll({"streams": ["mentions"]}).events[0].author_id == AUTHOR
     assert bot.browser.operations_used == 1
 
 
@@ -527,7 +528,7 @@ def test_poll_filters_numeric_cursor_self_and_other_streams_preserving_state() -
     quote_only["quoted_status_result"] = {"result": tweet("8")}
     page = mentions(post, tweet("9"), tweet("8"), tweet("15", author=ACCOUNT), quote_only, post)
     driver = FakeBrowserDriver([page, page, mentions()])
-    bot = platform(driver)
+    bot = platform(driver, browser_chat=False)
     assert bot.poll({"streams": ["dms"]}) == bot.poll({"streams": []}) == PollResult(cost_usd=0.0)
     assert not driver.calls
     state = {"streams": ["mentions"], "cursor": json.dumps({"mentions": "9", "dm": "1"})}
@@ -550,7 +551,7 @@ def test_heartbeat_archives_mention_before_prompt_and_never_advertises_writes_or
     post["quoted_status_result"] = {"result": tweet("42", full_text="Quoted text")}
     page = mentions(post, tweet("2000002", author=ACCOUNT, full_text="self post"))
     driver = FakeBrowserDriver([page, page])
-    bot = platform(driver, allow_writes=False)
+    bot = platform(driver, allow_writes=False, browser_chat=False)
     assert (bot.name, bot.label, bot.streams) == ("x", "X", ("mentions",))
     assert not bot.can_reconcile and bot.reconcile({}, NOW) == ReconcileResult("not_sent", cost_usd=0)
     assert bot.price(ToolCall("test", "x_poll")) == 0 and bot.conversation_tools() == []
@@ -620,7 +621,7 @@ def test_read_list_schema_arguments_and_quoted_text(search: bool, caplog: pytest
 ])
 def test_unknown_and_invalid_tools_never_open_browser(name: str, args: Json | str) -> None:
     driver = FakeBrowserDriver([])
-    bot = platform(driver)
+    bot = platform(driver, browser_chat=False)
     with pytest.raises(ValueError):
         bot.execute(ToolCall("test", name, args), Scope("main"))
     with pytest.raises(PermissionError):
@@ -642,7 +643,7 @@ def test_media_registration_preview_and_original_sticker(
     driver = FakeBrowserDriver(pages)
     image = entry.check_image_png()
     transport = FakeTransport([HttpResponse(200, {}, image), HttpResponse(200, {}, image + b"original")])
-    bot = platform(driver, transport, timeout_seconds=7)
+    bot = platform(driver, transport, timeout_seconds=7, browser_chat=False)
     run = runtime(adapter=bot, script=[*script, reply("image_view", ref="x1"),
         reply("sticker_save", ref="x1", name="frame", shows="A frame", use_when="Framing a picture"), ChatResult()])
     assert run.engine.run(NOW).main_completed
@@ -705,7 +706,7 @@ def test_image_rate_limit_stops_further_downloads(runtime: RuntimeFactory, origi
     actions = [reply("image_view", ref="x1")]
     if original:
         actions.append(reply("sticker_save", ref="x1", name="test", shows="A photo", use_when="Greeting"))
-    run = runtime(adapters={"x": platform(driver, transport), "telegram": FakeAdapter("telegram")},
+    run = runtime(adapters={"x": platform(driver, transport, browser_chat=False), "telegram": FakeAdapter("telegram")},
                   script=[*actions, reply("image_view", ref="x1"), ChatResult()])
     assert run.engine.run(NOW).main_completed
     assert len(transport.calls) == len(actions) and "X is paused" in outputs(run)[-1]["data"]
@@ -720,7 +721,7 @@ def test_pacing_quota_error_cost_and_reset_even_between_wakes() -> None:
                            timeout_seconds=1.5, monotonic=clock.now, sleep=clock.sleep)
     browser.open_page("page1", wait_patterns=("one",), capture_patterns=("two",))
     assert driver.calls[0] == {"url": "page1", "wait_patterns": ("one",), "capture_patterns": ("two",),
-                               "timeout_seconds": 1.5}
+                               "timeout_seconds": 1.5, "evaluate": None}
     clock.at += 1
     with pytest.raises(BrowserError) as failure:
         browser.open_page("page2")
@@ -741,7 +742,7 @@ def test_pacing_quota_error_cost_and_reset_even_between_wakes() -> None:
 def test_heartbeat_resets_quota_before_next_poll(runtime: RuntimeFactory) -> None:
     driver = FakeBrowserDriver([mentions(), snapshot(timeline("HomeTimeline")), mentions(),
                                 snapshot(timeline("HomeTimeline", tweet()))])
-    bot = platform(driver, max_operations_per_wake=2)
+    bot = platform(driver, max_operations_per_wake=2, browser_chat=False)
     read = reply("x_read_timeline", count=5)
     run = runtime(adapter=bot, script=[read, read, ChatResult(), read, ChatResult()])
     assert run.engine.run(NOW).main_completed
@@ -816,7 +817,7 @@ def test_cookie_history_and_failed_search_never_expose_secrets(
     echoed = "response " + " ".join(sorted(secrets))
     failure = BrowserError("challenge", echoed, status=403, url=selectors.SEARCH_URL + "?q=" + quote_plus(query))
     driver = FakeBrowserDriver([mentions(), failure])
-    bot = platform(driver, pause_hours=1.5)
+    bot = platform(driver, pause_hours=1.5, browser_chat=False)
     bot.browser.remember_cookies({"short": "te", "auth_token": "old-token", "twid": "%22u%3D456%22"})
     assert bot.browser.clean("te old-token") == "te [redacted]"
     assert bot.browser.clean("u=456") == "[redacted]"
@@ -1089,4 +1090,115 @@ def test_socket_disconnect_after_commit_is_unknown(cdp: SimpleNamespace) -> None
     with pytest.raises(BrowserError) as caught:
         cdp.driver.run_steps(selectors.COMPOSE_URL, (BrowserStep("click", "send", commit=True),))
     assert caught.value.committed and caught.value.kind == "unavailable"
+    assert_temporary_closed(sock)
+
+
+@pytest.mark.parametrize("scripted", [False, True])
+def test_async_evaluate_after_snapshot_steps(cdp: SimpleNamespace, scripted: bool) -> None:
+    expression = "Promise.resolve({items: []})"
+    cdp.sock.evaluations[expression] = {"items": []}
+    browser = PacedBrowser(cdp.driver)
+    if scripted:
+        result = browser.run_steps(selectors.CHAT_URL, (
+            BrowserStep("scroll_top", selectors.CHAT_MESSAGE_SCROLLER),
+            BrowserStep("attach_files", selectors.CHAT_FILE_INPUT,
+                        files=(BrowserFile("test.png", "image/png", b"image"),)),
+        ), evaluate=expression)
+    else:
+        result = browser.open_page(selectors.CHAT_URL, evaluate=expression)
+    assert result.evaluated == {"items": []} and len(result.text) == 8000
+    params = [call["params"] for call in cdp.sock.calls if call["method"] == "Runtime.evaluate"]
+    awaited, = [item for item in params if item.get("awaitPromise")]
+    assert awaited == {"expression": expression, "returnByValue": True, "awaitPromise": True}
+    scripts = [item["expression"] for item in params[:params.index(awaited)]]
+    if scripted:
+        assert cdp.sock.scrolls == 1
+        for marker in ("scrollIntoView", "new DataTransfer()", "scrollTop = 0"):
+            code, = [item for item in scripts if marker in item]
+            assert "queryDeep(selector)" in code and ".shadowRoot" in code
+        assert any('new Event("scroll", {bubbles: true})' in code for code in scripts)
+        assert any("shadowRoot.elementFromPoint" in code for code in scripts)
+    assert "shadowRoot" in params[-1]["expression"] and "innerText" in params[-1]["expression"]
+    assert_temporary_closed(cdp.sock)
+
+
+@pytest.mark.parametrize("optional", [True, False])
+def test_missing_scroll_container(cdp: SimpleNamespace, optional: bool) -> None:
+    cdp.sock.point = None
+    step = BrowserStep("scroll_top", "missing", optional=optional, timeout_seconds=0.3)
+    if optional:
+        page = cdp.driver.run_steps(selectors.CHAT_URL, (step,))
+        assert page.skipped_steps == (0,) and page.evaluated is None
+    else:
+        with pytest.raises(BrowserError, match="Expected browser element"):
+            cdp.driver.run_steps(selectors.CHAT_URL, (step,))
+    assert not cdp.sock.scrolls and not any(name.startswith("Input.") for name in cdp.sock.methods)
+    assert_temporary_closed(cdp.sock)
+
+
+def test_challenge_in_shadow_text_blocks_before_click(cdp: SimpleNamespace) -> None:
+    cdp.sock.shadow_text = "Verify your identity"
+    with pytest.raises(BrowserError) as caught:
+        PacedBrowser(cdp.driver).run_steps(selectors.CHAT_URL, (BrowserStep("click", "button"),),
+                                           challenge_markers=selectors.CHALLENGE_MARKERS)
+    assert caught.value.kind == "challenge" and not caught.value.committed
+    assert not any(name.startswith("Input.") for name in cdp.sock.methods)
+    assert_temporary_closed(cdp.sock)
+
+
+@pytest.mark.parametrize("commit", [True, False])
+def test_evaluate_exception_is_sanitized_and_keeps_commit(cdp: SimpleNamespace, commit: bool) -> None:
+    expression = "Promise.reject('private-data')"
+    cdp.sock.evaluations[expression] = ValueError("private-data")
+    steps = (BrowserStep("click", "button", commit=commit),)
+    with pytest.raises(BrowserError) as caught:
+        cdp.driver.run_steps(selectors.CHAT_URL, steps, evaluate=expression)
+    assert caught.value.kind == "unavailable" and caught.value.committed is commit
+    assert "private-data" not in str(caught.value)
+    assert_temporary_closed(cdp.sock)
+
+
+def test_chat_locked_metadata_survives_redaction() -> None:
+    error = BrowserError("chat_locked", "example-private", committed=True, code=42, status=403, target=AUTHOR)
+    with pytest.raises(BrowserError) as caught:
+        PacedBrowser(FakeBrowserDriver([error])).open_page(selectors.CHAT_URL, secrets=("example-private",))
+    failure = caught.value
+    assert (failure.kind, failure.committed, failure.status, failure.code, failure.target, failure.says) == (
+        "chat_locked", True, 403, 42, AUTHOR, "[redacted]")
+
+
+@pytest.mark.parametrize("change", ["focus", "route", "locked", "sent"])
+def test_chat_cdp_checks_focus_and_preclick_snapshot(cdp: SimpleNamespace, monkeypatch: pytest.MonkeyPatch,
+                                                     change: str) -> None:
+    from vessel.adapters.x import browser_chat
+
+    conversation = f"{ACCOUNT}:{AUTHOR}"
+    url = selectors.CHAT_CONVERSATION_URL.format(conversation=f"{ACCOUNT}-{AUTHOR}")
+    sock = cdp.sock
+    sock.page.update(url=url, text="", html="")
+    sock.focused = change != "focus"
+    sock.evaluations[browser_chat._PROBE] = {"locked": False}
+    sock.evaluations[browser_chat._BEFORE_SEND] = {"before_ids": ["old"], "locked": change == "locked"}
+    sock.evaluations[browser_chat._SEND_MESSAGES] = {"messages": [
+        {"id": name, "own": True, "status": "sent", "text": "example"} for name in ("new", "old")]}
+    original = sock._result
+
+    def result(command: Json) -> Json | None:
+        if change == "route" and command["method"] == "Input.insertText":
+            sock.page["url"] = url + "0"
+        return original(command)
+
+    monkeypatch.setattr(sock, "_result", result)
+    bot = XBrowserAdapter(SETTINGS, driver=cdp.driver)
+    scope = Scope("dm", "x", conversation, AUTHOR)
+    call = ToolCall("chat", "x_dm_reply", {"text": "example"})
+    if change == "sent":
+        assert bot.execute(call, scope).data == {"id": "new"}
+        assert sock.methods.count("Input.dispatchMouseEvent") == 4
+    else:
+        with pytest.raises(BrowserError) as caught:
+            bot.execute(call, scope)
+        assert not caught.value.committed and sock.methods.count("Input.dispatchMouseEvent") == 2
+        assert ("Input.insertText" in sock.methods) is (change != "focus")
+        assert caught.value.kind == {"locked": "chat_locked", "focus": "unavailable", "route": "unparsable"}[change]
     assert_temporary_closed(sock)

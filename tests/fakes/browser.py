@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import base64
 from collections import deque
+from dataclasses import replace
 import hashlib
 import json
 import struct
@@ -35,9 +36,10 @@ class FakeBrowserDriver:
         self.closed = False
 
     def open_page(self, url: str, *, wait_patterns: tuple[str, ...] = (),
-                  timeout_seconds: float = 30.0, capture_patterns: tuple[str, ...] = ()) -> PageSnapshot:
+                  timeout_seconds: float = 30.0, capture_patterns: tuple[str, ...] = (),
+                  evaluate: str | None = None) -> PageSnapshot:
         self.calls.append({"url": url, "wait_patterns": wait_patterns, "timeout_seconds": timeout_seconds,
-                           "capture_patterns": capture_patterns})
+                           "capture_patterns": capture_patterns, "evaluate": evaluate})
         if self.closed or not self.pages:
             raise AssertionError("Unexpected browser operation")
         result = self.pages.popleft()
@@ -48,19 +50,27 @@ class FakeBrowserDriver:
     def run_steps(self, url: str, steps: tuple[BrowserStep, ...], *,
                   wait_patterns: tuple[str, ...] = (), timeout_seconds: float = 30.0,
                   capture_patterns: tuple[str, ...] = (),
-                  preflight: Callable[[PageSnapshot], None] | None = None) -> PageSnapshot:
+                  preflight: Callable[[PageSnapshot], None] | None = None,
+                  evaluate: str | None = None) -> PageSnapshot:
         self.calls.append({"url": url, "steps": steps, "wait_patterns": wait_patterns,
-                           "timeout_seconds": timeout_seconds, "capture_patterns": capture_patterns})
+                           "timeout_seconds": timeout_seconds, "capture_patterns": capture_patterns, "evaluate": evaluate})
         if self.closed or not self.pages:
             raise AssertionError("Unexpected scripted browser operation")
         result = self.pages.popleft()
-        preliminary = self.preflights.popleft() if self.preflights else (
+        supplied = bool(self.preflights)
+        preliminary = self.preflights.popleft() if supplied else (
             result if isinstance(result, PageSnapshot) else snapshot(url=url))
         if preflight is not None:
             preflight(preliminary)
         if isinstance(result, Exception) and not getattr(result, "committed", False):
             raise result
-        self.executed.extend(steps)
+        for index, step in enumerate(steps):
+            if isinstance(result, PageSnapshot) and index in result.skipped_steps:
+                continue
+            if step.commit and step.preflight_evaluate and preflight is not None:
+                rows = (preliminary.evaluated or {}).get("messages", []) if supplied else []
+                preflight(replace(preliminary, evaluated={"before_ids": [row["id"] for row in rows]}))
+            self.executed.append(step)
         if isinstance(result, Exception):
             raise result
         return result
@@ -83,8 +93,9 @@ def capture(operation: str, payload: object, status: int = 200) -> CapturedRespo
 
 
 def snapshot(*responses: CapturedResponse, url: str = selectors.HOME_URL, title: str = "", text: str = "",
-             html: str = "", cookies: dict[str, str] | None = None) -> PageSnapshot:
-    return PageSnapshot(url, title, text, html, dict(COOKIES if cookies is None else cookies), responses)
+             html: str = "", cookies: dict[str, str] | None = None, evaluated: object = None) -> PageSnapshot:
+    return PageSnapshot(url, title, text, html, dict(COOKIES if cookies is None else cookies), responses,
+                        evaluated=evaluated)
 
 
 def tweet(identity: str = "2000001", *, author: str = AUTHOR, **legacy: object) -> Json:
@@ -140,6 +151,10 @@ class FakeCdpSocket:
         self.after_navigation: list[Json] = []
         self.load_event: str | None = "Page.domContentEventFired"
         self.point: Json | None = {"x": 12.5, "y": 30}
+        self.evaluations: dict[str, object] = {}
+        self.shadow_text = ""
+        self.focused = True
+        self.scrolls = 0
         self.cookies = dict(COOKIES)
         self.navigation: Json = {}
         self.fail: str | None = None
@@ -248,11 +263,25 @@ class FakeCdpSocket:
                 return self.navigation
             case "Runtime.evaluate":
                 expression = command["params"]["expression"]
+                if expression in self.evaluations:
+                    value = self.evaluations[expression]
+                    if isinstance(value, Exception):
+                        return {"exceptionDetails": {"text": str(value)}}
+                    return {"result": {"value": value}}
+                if "scrollTop = 0" in expression:
+                    if self.point is not None:
+                        self.scrolls += 1
+                    return {"result": {"value": {} if self.point is not None else None}}
                 if "scrollIntoView" in expression:
                     return {"result": {"value": self.point}}
+                if "getRootNode().activeElement" in expression:
+                    return {"result": {"value": self.focused}}
                 if "new DataTransfer()" in expression:
                     return {"result": {"value": True}}
-                return {"result": {"value": self.page}}
+                page = dict(self.page)
+                if "shadowRoot" in expression:
+                    page["text"] = self.shadow_text + page["text"]
+                return {"result": {"value": page}}
             case "Network.getCookies":
                 return {"cookies": [{"name": key, "value": value} for key, value in self.cookies.items()]}
             case "Network.getResponseBody":

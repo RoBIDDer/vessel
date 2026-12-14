@@ -651,4 +651,8 @@ class XAdapter:
 
     def conversation_done(self, scope: Scope) -> None:
         if self.chat is not None and scope.kind == "dm" and scope.platform == "x":
+            if (scope.conversation_id in self.data.get("browser_chat", {}).get("conversations", {})
+                    and scope.conversation_id not in self.chat.data["conversations"]):
+                # Opening a browser-only conversation does not require an API read receipt.
+                return
             self.chat.mark_read(scope)

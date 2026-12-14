@@ -168,7 +168,7 @@ def test_core_limits_follow_to_current_authors(runtime: RuntimeFactory, source: 
         script.append(reply("x_read_timeline", count=5) if source == "timeline"
                       else reply("x_search", count=10, query="example"))
     driver = FakeBrowserDriver([*pages, FOLLOW_PAGE])
-    run = runtime(adapter=platform(driver), script=[*script, reply("x_follow", user_id=AUTHOR), ChatResult()])
+    run = runtime(adapter=platform(driver, browser_chat=False), script=[*script, reply("x_follow", user_id=AUTHOR), ChatResult()])
     assert run.engine.run(NOW).main_completed
     output = results(run)
     assert output[0]["error"] and "Target is not present" in output[0]["data"]
@@ -179,7 +179,7 @@ def test_core_limits_follow_to_current_authors(runtime: RuntimeFactory, source: 
 @pytest.mark.parametrize("name,page", [("x_reply", CREATED_PAGE), ("x_like", LIKE_PAGE), ("x_repost", REPOST_PAGE)])
 def test_core_enforces_post_context(runtime: RuntimeFactory, name: str, page: PageSnapshot) -> None:
     driver = FakeBrowserDriver([mentions(tweet()), page])
-    run = runtime(adapter=platform(driver), script=[
+    run = runtime(adapter=platform(driver, browser_chat=False), script=[
         reply(name, **{**ARGS[name], "target_id": "2000099"}), reply(name, **ARGS[name]), ChatResult()])
     assert run.engine.run(NOW).main_completed
     denied, allowed = results(run)
@@ -189,7 +189,7 @@ def test_core_enforces_post_context(runtime: RuntimeFactory, name: str, page: Pa
 
 def test_dry_run_and_guards_skip_browser_steps(runtime: RuntimeFactory) -> None:
     driver = FakeBrowserDriver([mentions(tweet())])
-    run = runtime(adapter=platform(driver), dry_run=True, guards=[ExampleGuard()], script=[
+    run = runtime(adapter=platform(driver, browser_chat=False), dry_run=True, guards=[ExampleGuard()], script=[
         reply("x_post", text="blocked-example"), *(reply(name, **args) for name, args in ARGS.items()), ChatResult()])
     assert run.engine.run(NOW).main_completed
     output = results(run)
@@ -200,7 +200,7 @@ def test_dry_run_and_guards_skip_browser_steps(runtime: RuntimeFactory) -> None:
 
 def test_context_distinguishes_post_ids_from_user_ids(runtime: RuntimeFactory) -> None:
     driver = FakeBrowserDriver([mentions(tweet()), snapshot(timeline("SearchTimeline", tweet("2000003")))])
-    run = runtime(adapter=platform(driver), script=[
+    run = runtime(adapter=platform(driver, browser_chat=False), script=[
         reply("x_follow", user_id=POST), reply("x_reply", target_id=AUTHOR, text="example"),
         reply("x_search", query="example", count=10), reply("x_follow", user_id="2000003"),
         reply("x_like", target_id=AUTHOR), ChatResult()])
@@ -282,7 +282,7 @@ def test_pending_write_recovered_on_next_wake(runtime: RuntimeFactory, name: str
         check_page = snapshot(timeline("UserOriginalsTimeline" if name == "x_post" else "UserTweets",
                                        *([published] if sent else [])))
     driver = FakeBrowserDriver([mentions(tweet()), BrowserError("timeout", committed=True), check_page, mentions()])
-    bot = platform(driver)
+    bot = platform(driver, browser_chat=False)
     action = reply(name, **ARGS[name])
     run = runtime(adapter=bot, script=[action])
     run.engine.run(NOW)
@@ -370,7 +370,7 @@ def test_profile_match_window_target_and_image_only() -> None:
 
 def test_challenge_after_send_and_during_recovery_blocks_browser(runtime: RuntimeFactory) -> None:
     driver = FakeBrowserDriver([mentions(), BrowserError("timeout", committed=True), snapshot(html="turnstile")])
-    run = runtime(adapter=platform(driver), script=[reply("x_post", text="example")])
+    run = runtime(adapter=platform(driver, browser_chat=False), script=[reply("x_post", text="example")])
     run.engine.run(NOW)
     run.engine.sessions.recover(NOW + timedelta(minutes=2))
     assert run.engine.backoff.platform_paused("x", NOW + timedelta(minutes=3))

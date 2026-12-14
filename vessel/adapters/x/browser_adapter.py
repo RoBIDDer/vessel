@@ -1,9 +1,10 @@
-"""Public X operations through a logged-in browser session."""
+"""Public X operations and private X Chat through a logged-in browser session."""
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 import json
+import logging
 import math
 import re
 import time
@@ -11,8 +12,9 @@ from typing import Callable
 from urllib.parse import urlencode, urlsplit
 
 from vessel.adapters.x import browser_selectors as selectors
-from vessel.adapters.x.adapter import _latest, _normalized_text, _read_result, _schema, _stamp, preview_url
+from vessel.adapters.x.adapter import XAdapter, _latest, _normalized_text, _read_result, _schema, _stamp, preview_url
 from vessel.adapters.x.auth import utcnow
+from vessel.adapters.x.browser_chat import XBrowserChat, check_scope
 from vessel.adapters.x.browser_parse import (
     cookie_account_id, extract_account_id, parse_create_friendship, parse_create_retweet, parse_create_tweet,
     parse_favorite_tweet, parse_following, parse_liked, parse_reposted, parse_tweets,
@@ -30,10 +32,13 @@ from vessel.types import (
 )
 
 
+log = logging.getLogger(__name__)
+
+
 class XBrowserAdapter:
     name = "x"
     label = "X"
-    streams = ("mentions",)
+    private_hint = XAdapter.private_hint
 
     def __init__(self, settings: Json, *, driver: BrowserDriver | None = None,
                  transport: Transport | None = None, clock: Callable[[], datetime] = utcnow,
@@ -59,6 +64,26 @@ class XBrowserAdapter:
             timeout_seconds=settings.get("timeout_seconds", 30.0), monotonic=monotonic, sleep=sleep,
         )
         self.data: Json = {}
+        self.browser_chat: bool = settings.get("browser_chat", True)
+        self.chat = XBrowserChat(self) if self.browser_chat else None
+        self.streams = ("mentions", "dms") if self.chat is not None else ("mentions",)
+
+    def chat_active(self, now: datetime) -> bool:
+        until = self.data.get("browser_chat_paused_until")
+        return self.chat is not None and (not until or aware(now) >= aware(datetime.fromisoformat(until)))
+
+    def pause_chat(self, now: datetime, *, fallback: bool = False) -> None:
+        if self.chat is not None and self.chat_active(now):
+            until = aware(now).astimezone(timezone.utc) + timedelta(hours=self.pause_hours)
+            self.data["browser_chat_paused_until"] = self.chat.data["paused_until"] = until.isoformat()
+            action = "x_browser_chat_failover_to_api" if fallback else "x_browser_chat_paused"
+            log.info("action=%s reason=chat_locked until=%s", action, until.isoformat())
+            self.chat.checkpoint()
+
+    def resume_chat(self) -> None:
+        if self.chat is not None and self.data.pop("browser_chat_paused_until", None):
+            self.chat.data["paused_until"] = None
+            self.chat.checkpoint()
 
     def start_wake(self) -> None:
         self.browser.reset_wake()
@@ -71,13 +96,13 @@ class XBrowserAdapter:
             return "Invalid X browser arguments"
         if call.name == "x_follow" and call.arguments.get("user_id") == self.account_id:
             return "Cannot follow your own account"
-        if call.name in {"x_post", "x_reply"}:
+        if call.name in {"x_post", "x_reply", "x_dm_reply"}:
             images = call.arguments.get("images", [])
             if not isinstance(images, list) or len(images) > 4:
                 return "Expected at most four drawing IDs"
         return None
 
-    def reconcile(self, attempt: Json, now: datetime) -> ReconcileResult:
+    def reconcile(self, attempt: Json, now: datetime, *, propagate: bool = False) -> ReconcileResult:
         if not self.can_reconcile:
             return ReconcileResult("not_sent", cost_usd=0.0)
         unknown = ReconcileResult("unknown", cost_usd=0.0)
@@ -85,6 +110,13 @@ class XBrowserAdapter:
             record = attempt["record"]
             call = record["payload"]["call"]
             name, args = call["name"], call["arguments"]
+            if name == "x_dm_reply":
+                if self.chat is None or not self.chat_active(now):
+                    return unknown
+                result = self.chat.reconcile(attempt, now, propagate=propagate)
+                if result.status != "unknown":
+                    self.resume_chat()
+                return result
             target = args.get("user_id" if name == "x_follow" else "target_id")
             if name != "x_post" and (not isinstance(target, str) or not re.fullmatch(r"[0-9]+", target)):
                 return unknown
@@ -128,14 +160,38 @@ class XBrowserAdapter:
                 return ReconcileResult("sent", found_id, 0.0)
             return ReconcileResult("not_sent", cost_usd=0.0)
         except BrowserError as error:
-            if error.kind in {"auth", "challenge", "rate_limited"}:
+            if propagate or error.kind in {"auth", "challenge", "rate_limited"}:
                 raise
             return unknown
         except (KeyError, TypeError, ValueError, AttributeError, OverflowError):
             return unknown
 
     def conversation_tools(self) -> list[ToolSpec]:
-        return []
+        if not self.chat_active(self.clock()):
+            return []
+        tools = [ToolSpec("x_dm_read_more", "Read earlier messages in this private conversation.",
+                          _schema({"count": {"type": "integer", "minimum": 1}}, ["count"]), price_usd=0.0)]
+        if self.allow_writes:
+            string = {"type": "string"}
+            tools.append(ToolSpec("x_dm_reply", "Reply here with text or up to four drawing IDs or names, or both.",
+                                  _schema({"text": string, "images": {"type": "array", "items": string,
+                                                                      "maxItems": 4}}, []),
+                                  True, price_usd=0.0))
+        return tools
+
+    def private_listing(self) -> list[Json]:
+        return self.chat.listing() if self.chat is not None else []
+
+    def unclaimed_events(self) -> tuple[InboundEvent, ...]:
+        return self.chat.unclaimed_events() if self.chat is not None else ()
+
+    def acknowledge_events(self, events: tuple[InboundEvent, ...]) -> None:
+        if self.chat is not None:
+            self.chat.acknowledge_events(events)
+
+    def conversation_done(self, scope: Scope) -> None:
+        if self.chat is not None:
+            self.chat.conversation_done(scope)
 
     def public_tools(self) -> list[ToolSpec]:
         tools = [
@@ -160,6 +216,11 @@ class XBrowserAdapter:
                 ToolSpec("x_follow", "Follow an author seen this round.",
                          _schema({"user_id": string}, ["user_id"]), True, "user_id", 0.0),
             ])
+        if self.chat_active(self.clock()):
+            tools.append(ToolSpec("x_dm_open", "Open a listed conversation for a separate private session.",
+                                  _schema({"conversation": {"type": "string"}, "count": {"type": "integer",
+                                                                                        "minimum": 1}},
+                                          ["conversation", "count"]), price_usd=0.0))
         return tools
 
     def _preflight_account(self, snapshot: PageSnapshot) -> None:
@@ -189,9 +250,25 @@ class XBrowserAdapter:
             return False, "X (browser): logged-in account does not match configured account_id"
         return True, "X (browser): account matches"
 
-    def poll(self, state: Json) -> PollResult:
-        if state.get("streams") is not None and "mentions" not in state["streams"]:
-            return PollResult(cost_usd=0.0)
+    def poll(self, state: Json, *, propagate_lock: bool = False) -> PollResult:
+        self.data = state.get("data", self.data)
+        streams = self.streams if state.get("streams") is None else state["streams"]
+        result = self._mentions(state) if "mentions" in streams else PollResult(cost_usd=0.0)
+        if "dms" not in streams or self.chat is None or not self.chat_active(self.clock()):
+            return result
+        try:
+            events = self.chat.poll()
+        except BrowserError as error:
+            if error.kind == "quota_exceeded" and "mentions" in streams:
+                return result
+            if error.kind != "chat_locked" or propagate_lock:
+                raise
+            self.pause_chat(self.clock())
+            return result
+        self.resume_chat()
+        return PollResult(result.events + tuple(events), result.cursor, result.progress, result.reached_cursor, 0.0)
+
+    def _mentions(self, state: Json) -> PollResult:
         cursor = json.loads(state["cursor"]) if state.get("cursor") else {"mentions": None}
         since_id = cursor.get("mentions")
         snapshot = self._open(selectors.MENTIONS_URL, "mentions")
@@ -209,6 +286,11 @@ class XBrowserAdapter:
 
     def execute(self, call: ToolCall, scope: Scope, *, max_cost: float = math.inf) -> ToolResult:
         args = call.arguments
+        if call.name.startswith("x_dm_"):
+            result = self._execute_chat(call, scope)
+            if not result.error and not (self.dry_run and call.name == "x_dm_reply"):
+                self.resume_chat()
+            return result
         spec = next((tool for tool in self.public_tools() if tool.name == call.name), None)
         if spec is None or not isinstance(args, dict):
             raise ValueError("Invalid X browser tool")
@@ -250,6 +332,24 @@ class XBrowserAdapter:
                   "text": quoted(f"x:{item['author_id']}", item["created_at"], item["id"], item["text"]),
                   "media": item["media"]} for item in items[:count]]
         return _read_result(posts, items[:count], 0.0)
+
+    def _execute_chat(self, call: ToolCall, scope: Scope) -> ToolResult:
+        args = call.arguments
+        if self.chat is None or not self.chat_active(self.clock()) or not isinstance(args, dict):
+            raise ValueError("X browser chat is unavailable")
+        if call.name == "x_dm_open":
+            if scope.kind != "main":
+                raise PermissionError("Private conversations must be opened from the main session")
+            if set(args) != {"conversation", "count"} or not isinstance(args["conversation"], str):
+                raise ValueError("Invalid X Chat open arguments")
+            return self.chat.open(args["conversation"], args["count"])
+        check_scope(scope, self.account_id, args)
+        fields = set(args) - {"conversation_id", "recipient_id"}
+        if call.name == "x_dm_read_more" and fields == {"count"}:
+            return self.chat.read_more(scope, args["count"])
+        if call.name == "x_dm_reply" and fields <= {"text", "images"}:
+            return self.chat.reply(scope, args.get("text", ""), args.get("images", []))
+        raise ValueError("Invalid X Chat arguments")
 
     def _load_images(self, identities: list[str]) -> tuple[BrowserFile, ...]:
         if (not isinstance(identities, list) or len(identities) > 4
@@ -325,6 +425,12 @@ class XBrowserAdapter:
         return ToolResult({"followed": parse_create_friendship(page)}, cost_usd=0.0)
 
     def fetch_image(self, source: Json, *, original: bool = False) -> FetchedImage:
+        if source.get("kind") == "x_chat" and self.chat is not None:
+            if not self.chat_active(self.clock()):
+                raise BrowserError("chat_locked", "X Chat is paused; unlock it manually in the browser")
+            result = self.chat.fetch_image(source, original=original)
+            self.resume_chat()
+            return result
         url = source.get("url")
         if source.get("kind") != "x_post" or not isinstance(url, str) or not url.startswith(selectors.MEDIA_PREFIX):
             raise BrowserError("unparsable", says="Image address must be on pbs.twimg.com")
@@ -350,6 +456,9 @@ class XBrowserAdapter:
         if not isinstance(err, BrowserError):
             return BackoffSignal("unknown", says=f"unexpected browser error ({type(err).__name__})", outcome=outcome)
         says = self.browser.clean(err.says)
+        if err.kind == "chat_locked":
+            self.pause_chat(self.clock())
+            return BackoffSignal("none", says=says, outcome=outcome)
         if err.kind == "rejected":
             text = says.casefold()
             if err.target and (err.code in {34, 144} or any(word in text for word in (

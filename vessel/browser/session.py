@@ -86,22 +86,22 @@ class PacedBrowser:
     def open_page(self, url: str, *, wait_patterns: tuple[str, ...] = (), capture_patterns: tuple[str, ...] = (),
                   login_paths: tuple[str, ...] = (), challenge_paths: tuple[str, ...] = (),
                   challenge_markers: tuple[str, ...] = (), count_quota: bool = True,
-                  secrets: Iterable[str] = ()) -> PageSnapshot:
+                  secrets: Iterable[str] = (), evaluate: str | None = None) -> PageSnapshot:
         return self._visit(url, None, wait_patterns, capture_patterns, login_paths, challenge_paths,
-                           challenge_markers, None, count_quota, secrets)
+                           challenge_markers, None, count_quota, secrets, evaluate)
 
     def run_steps(self, url: str, steps: tuple[BrowserStep, ...], *, wait_patterns: tuple[str, ...] = (),
                   capture_patterns: tuple[str, ...] = (), login_paths: tuple[str, ...] = (),
                   challenge_paths: tuple[str, ...] = (), challenge_markers: tuple[str, ...] = (),
                   preflight: Callable[[PageSnapshot], None] | None = None, count_quota: bool = True,
-                  secrets: Iterable[str] = ()) -> PageSnapshot:
+                  secrets: Iterable[str] = (), evaluate: str | None = None) -> PageSnapshot:
         return self._visit(url, steps, wait_patterns, capture_patterns, login_paths, challenge_paths,
-                           challenge_markers, preflight, count_quota, secrets)
+                           challenge_markers, preflight, count_quota, secrets, evaluate)
 
     def _visit(self, url: str, steps: tuple[BrowserStep, ...] | None, wait_patterns: tuple[str, ...],
                capture_patterns: tuple[str, ...], login_paths: tuple[str, ...], challenge_paths: tuple[str, ...],
                challenge_markers: tuple[str, ...], preflight: Callable[[PageSnapshot], None] | None,
-               count_quota: bool, secrets: Iterable[str]) -> PageSnapshot:
+               count_quota: bool, secrets: Iterable[str], evaluate: str | None = None) -> PageSnapshot:
         if (count_quota and self.max_operations_per_wake is not None
                 and self.operations_used >= self.max_operations_per_wake):
             raise BrowserError("quota_exceeded", says="Browser operation limit reached for this wake")
@@ -128,11 +128,12 @@ class PacedBrowser:
         try:
             if steps is None:
                 snapshot = self.driver.open_page(url, wait_patterns=wait_patterns, timeout_seconds=self.timeout_seconds,
-                                                 capture_patterns=capture_patterns)
+                                                 capture_patterns=capture_patterns, evaluate=evaluate)
             else:
                 snapshot = self.driver.run_steps(url, steps, wait_patterns=wait_patterns,
                                                  timeout_seconds=self.timeout_seconds,
-                                                 capture_patterns=capture_patterns, preflight=wrapped_preflight)
+                                                 capture_patterns=capture_patterns, preflight=wrapped_preflight,
+                                                 evaluate=evaluate)
                 committed = (snapshot.committed if snapshot.committed is not None
                              else any(step.commit for step in steps))
             inspect(snapshot)

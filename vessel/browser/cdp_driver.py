@@ -256,29 +256,65 @@ class _Capture:
                 self.ready = True
 
 
-_PAGE_INFO = """({
-    url: location.href,
-    title: document.title,
-    text: (document.body?.innerText ?? '').slice(0, 8000),
-    html: (document.head?.outerHTML ?? '').slice(0, 2000) +
-          (document.body?.outerHTML ?? '').slice(0, 14000)
-})"""
+_PAGE_INFO = """(() => {
+    let text = "";
+    function collect(root) {
+        for (const host of root.querySelectorAll("*")) {
+            if (text.length >= 8000) return;
+            if (!host.shadowRoot) continue;
+            collect(host.shadowRoot);
+            for (const child of host.shadowRoot.children) {
+                if (child.getClientRects().length && getComputedStyle(child).visibility === "visible")
+                    text += (child.innerText || "").slice(0, 8000) + "\\n";
+            }
+        }
+    }
+    collect(document);
+    return {
+        url: location.href,
+        title: document.title,
+        text: (text + (document.body?.innerText ?? '')).slice(0, 8000),
+        html: (document.head?.outerHTML ?? '').slice(0, 2000) +
+              (document.body?.outerHTML ?? '').slice(0, 14000)
+    };
+})()"""
 
 
-_LOCATE = """(selector, fileInput) => {
-    const el = document.querySelector(selector);
+_QUERY_DEEP = """
+    function queryDeep(selector, root = document) {
+        const direct = root.querySelector(selector);
+        if (direct) return direct;
+        for (const host of root.querySelectorAll("*")) {
+            if (!host.shadowRoot) continue;
+            const found = queryDeep(selector, host.shadowRoot);
+            if (found) return found;
+        }
+        return null;
+    }
+"""
+
+
+_LOCATE = """(selector, fileInput) => {""" + _QUERY_DEEP + """
+    const el = queryDeep(selector);
     if (!el || el.disabled || el.getAttribute("aria-disabled") === "true") return null;
     if (fileInput) return el.type === "file" ? {} : null;
     el.scrollIntoView({block: "center", inline: "center"});
     const r = el.getBoundingClientRect();
     if (!r.width || !r.height || getComputedStyle(el).visibility !== "visible") return null;
     const x = r.left + r.width / 2, y = r.top + r.height / 2;
-    if (!el.contains(document.elementFromPoint(x, y))) return null;
+    // Document hit tests return the shadow host. Follow the hit into its open roots.
+    let hit = document.elementFromPoint(x, y);
+    while (hit?.shadowRoot && !el.contains(hit)) {
+        const deeper = hit.shadowRoot.elementFromPoint(x, y);
+        if (deeper === hit) break;
+        hit = deeper;
+    }
+    if (!el.contains(hit)) return null;
     return {x, y};
 }"""
 
-_ATTACH = """(selector, files) => {
-    const input = document.querySelector(selector);
+_ATTACH = """(selector, files) => {""" + _QUERY_DEEP + """
+    const input = queryDeep(selector);
     const transfer = new DataTransfer();
     for (const file of files) {
         const data = Uint8Array.from(atob(file.data), c => c.charCodeAt(0));
@@ -287,6 +323,19 @@ _ATTACH = """(selector, files) => {
     input.files = transfer.files;
     input.dispatchEvent(new Event("change", {bubbles: true}));
     return true;
+}"""
+
+_SCROLL_TOP = """(selector) => {""" + _QUERY_DEEP + """
+    const el = queryDeep(selector);
+    if (!el) return null;
+    el.scrollTop = 0;
+    el.dispatchEvent(new Event("scroll", {bubbles: true}));
+    return {};
+}"""
+
+_FOCUSED = """(selector) => {""" + _QUERY_DEEP + """
+    const el = queryDeep(selector);
+    return Boolean(el && el.getRootNode().activeElement === el);
 }"""
 
 
@@ -371,20 +420,24 @@ class _Cdp:
                 responses.append(capture.bodies[request_id])
         return tuple(responses)
 
-    def _evaluate(self, expression: str) -> object:
-        result = self.call("Runtime.evaluate", {"expression": expression, "returnByValue": True})
+    def _evaluate(self, expression: str, *, await_promise: bool = False) -> object:
+        params: Json = {"expression": expression, "returnByValue": True}
+        if await_promise:
+            params["awaitPromise"] = True
+        result = self.call("Runtime.evaluate", params)
         if "exceptionDetails" in result:
             raise _CommandError
-        return result["result"]["value"]
+        return result["result"].get("value")
 
-    def _page(self, capture: _Capture) -> PageSnapshot:
+    def _page(self, capture: _Capture, evaluate: str | None = None) -> PageSnapshot:
+        evaluated = self._evaluate(evaluate, await_promise=True) if evaluate else None
         page = self._evaluate(_PAGE_INFO)
         if not isinstance(page, dict):
             raise _CommandError
         cookies = self.call("Network.getCookies", {"urls": [page["url"]]})
         values = {item["name"]: item["value"] for item in cookies["cookies"]}
         return PageSnapshot(page["url"], page["title"], page["text"][:8000], page["html"][:16000],
-                            values, self._bodies(capture))
+                            values, self._bodies(capture), evaluated=evaluated)
 
     def _locate(self, step: BrowserStep, recheck: Callable[[], None]) -> Json | None:
         limit = step.timeout_seconds
@@ -393,6 +446,8 @@ class _Cdp:
         end = self.deadline if limit is None else min(self.deadline, time.monotonic() + limit)
         next_check = time.monotonic() + 0.5
         expression = f"({_LOCATE})({json.dumps(step.selector)}, {json.dumps(step.action == 'attach_files')})"
+        if step.action == "scroll_top":
+            expression = f"({_SCROLL_TOP})({json.dumps(step.selector)})"
         while True:
             if not self.committed and time.monotonic() >= next_check:
                 # A late redirect, challenge or already-active state can replace the expected button.
@@ -409,17 +464,21 @@ class _Cdp:
                                    committed=self.committed)
             time.sleep(min(0.1, remaining / 2))
 
-    def _step(self, step: BrowserStep, recheck: Callable[[], None]) -> None:
-        if step.action not in {"wait_selector", "click", "insert_text", "attach_files"}:
+    def _step(self, step: BrowserStep, recheck: Callable[[], None]) -> bool:
+        if step.action not in {"wait_selector", "click", "insert_text", "attach_files", "scroll_top"}:
             raise _CommandError
         point = self._locate(step, recheck)
-        if point is None or step.action == "wait_selector":
-            return
+        if point is None:
+            return False
+        if step.action in {"wait_selector", "scroll_top"}:
+            return True
+        if not self.committed and (step.commit or step.preflight_evaluate):
+            recheck()
         if step.action == "attach_files":
             files = [{"name": file.name, "mime": file.mime, "data": base64.b64encode(file.data).decode("ascii")}
                      for file in step.files]
             self._evaluate(f"({_ATTACH})({json.dumps(step.selector)}, {json.dumps(files)})")
-            return
+            return True
         mouse = {"x": point["x"], "y": point["y"], "button": "left", "clickCount": 1}
         # A disconnect on mousePressed is already ambiguous. Never retry that send.
         if step.commit:
@@ -427,10 +486,16 @@ class _Cdp:
         for event in ("mousePressed", "mouseReleased"):
             self.call("Input.dispatchMouseEvent", {**mouse, "type": event})
         if step.action == "insert_text":
+            # Native input targets the focused field, which can change when a modal opens.
+            if step.preflight_evaluate and self._evaluate(f"({_FOCUSED})({json.dumps(step.selector)})") is not True:
+                recheck()
+                raise BrowserError("unavailable", "Browser editor lost focus", committed=self.committed)
             self.call("Input.insertText", {"text": step.text})
+        return True
 
     def snapshot(self, url: str, capture: _Capture, steps: tuple[BrowserStep, ...] | None = None,
-                 preflight: Callable[[PageSnapshot], None] | None = None) -> PageSnapshot:
+                 preflight: Callable[[PageSnapshot], None] | None = None,
+                 evaluate: str | None = None) -> PageSnapshot:
         target = self.call("Target.createTarget", {"url": "about:blank"})["targetId"]
         deadline = self.deadline
         try:
@@ -448,6 +513,7 @@ class _Cdp:
             error = navigation.get("errorText")
             if error and error != "net::ERR_HTTP_RESPONSE_CODE_FAILURE":
                 raise _CommandError
+            skipped: list[int] = []
             if steps is not None:
                 until = time.monotonic() + min(3.0, _remaining(self.deadline) * 0.25)
                 with suppress(TimeoutError):
@@ -459,17 +525,16 @@ class _Cdp:
 
                 def recheck() -> None:
                     if preflight is not None:
-                        current = self._page(capture)
+                        current = self._page(capture, step.preflight_evaluate)
                         if current != preliminary:
                             preflight(current)
 
                 for index, step in enumerate(steps):
-                    if index and step.commit and not self.committed:
-                        recheck()
-                    self._step(step, recheck)
+                    if not self._step(step, recheck):
+                        skipped.append(index)
             self._wait(capture)
-            page = self._page(capture)
-            return replace(page, committed=self.committed) if steps is not None else page
+            page = self._page(capture, evaluate)
+            return replace(page, committed=self.committed, skipped_steps=tuple(skipped)) if steps is not None else page
         except _RateLimited as stop:
             return PageSnapshot(url, "", "", "", {}, (stop.response,), self.committed if steps is not None else None)
         finally:
@@ -488,18 +553,20 @@ class CdpDriver:
         """Each open_page already releases its socket and temporary target."""
 
     def open_page(self, url: str, *, wait_patterns: tuple[str, ...] = (),
-                  timeout_seconds: float = 30.0, capture_patterns: tuple[str, ...] = ()) -> PageSnapshot:
-        return self._visit(url, None, wait_patterns, timeout_seconds, capture_patterns, None)
+                  timeout_seconds: float = 30.0, capture_patterns: tuple[str, ...] = (),
+                  evaluate: str | None = None) -> PageSnapshot:
+        return self._visit(url, None, wait_patterns, timeout_seconds, capture_patterns, None, evaluate)
 
     def run_steps(self, url: str, steps: tuple[BrowserStep, ...], *,
                   wait_patterns: tuple[str, ...] = (), timeout_seconds: float = 30.0,
                   capture_patterns: tuple[str, ...] = (),
-                  preflight: Callable[[PageSnapshot], None] | None = None) -> PageSnapshot:
-        return self._visit(url, steps, wait_patterns, timeout_seconds, capture_patterns, preflight)
+                  preflight: Callable[[PageSnapshot], None] | None = None,
+                  evaluate: str | None = None) -> PageSnapshot:
+        return self._visit(url, steps, wait_patterns, timeout_seconds, capture_patterns, preflight, evaluate)
 
     def _visit(self, url: str, steps: tuple[BrowserStep, ...] | None, wait_patterns: tuple[str, ...],
                timeout_seconds: float, capture_patterns: tuple[str, ...],
-               preflight: Callable[[PageSnapshot], None] | None) -> PageSnapshot:
+               preflight: Callable[[PageSnapshot], None] | None, evaluate: str | None = None) -> PageSnapshot:
         deadline = time.monotonic() + timeout_seconds
         cdp = None
         try:
@@ -519,7 +586,7 @@ class CdpDriver:
                 ws.handshake(endpoint, deadline)
                 stack.callback(ws.close, deadline)
                 cdp = _Cdp(ws, deadline)
-                return cdp.snapshot(url, _Capture(wait_patterns, capture_patterns), steps, preflight)
+                return cdp.snapshot(url, _Capture(wait_patterns, capture_patterns), steps, preflight, evaluate)
         except BrowserError:
             raise
         except TimeoutError:
