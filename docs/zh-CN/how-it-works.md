@@ -136,8 +136,9 @@ You start each session with low thinking. Your thinking levels, from quickest to
 | `do_nothing` | 所有会话 | 免费 |
 | `next_wake` | 主会话 | 免费 |
 | `set_thinking` | 所有会话（配置了 `provider.thinking` 时） | 免费；档位越深，之后的模型调用越贵 |
-| `x_post`、`x_reply`、`x_repost` | 主会话 | X API，不占零花钱 |
-| `x_read_timeline`、`x_search` | 主会话 | X API，不占零花钱 |
+| `x_post`、`x_reply`、`x_repost` | 主会话 | X API（不占零花钱）或 `mode: browser` 免费 |
+| `x_like`、`x_follow` | 主会话（`mode: browser` 且未关闭写入） | 免费（浏览器冷却切备用 API 期间不可用） |
+| `x_read_timeline`、`x_search` | 主会话 | X API（不占零花钱）或 `mode: browser` 免费 |
 | `x_dm_open` | 主会话 | X API，不占零花钱（一条一条读，每秒最多一次请求） |
 | `x_dm_read_more` | 私聊 | X API，不占零花钱 |
 | `x_dm_reply` | 私聊 | X API，不占零花钱 |

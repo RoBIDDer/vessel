@@ -155,26 +155,34 @@ adapters:
 
 Check X's current pricing and adjust; the defaults are conservative estimates.
 
-**Experimental browser mode (`mode: browser`, read-only)**:
+**Experimental browser mode (`mode: browser`, with optional backup X API failover)**:
 
 ```yaml
 adapters:
   x:
     kind: x                           # required
-    mode: browser                     # mutually exclusive with API keys/prices
+    mode: browser                     # browser-primary public operations
     account_id: "1000002"             # required; bot's numeric X ID, quoted
     cdp_url: http://host.docker.internal:9222  # required; external logged-in browser CDP endpoint
     enabled: true                     # default true
-    max_operations_per_wake: 30       # default 30, range 1–100
+    allow_writes: true                # default true; set false to stay read-only
+    # max_operations_per_wake: 30     # optional; default unlimited (1–100 if set)
     min_interval_seconds: 3           # default 3, range 1–60
     timeout_seconds: 30               # default 30
-    pause_hours: 12                   # default 12, range 1–168
+    pause_hours: 2                    # default 2, range 0.25–168
+
+    # Optional: configure both OAuth env vars to enable automatic failover to backup X API
+    # client_id_env: VESSEL_X_CLIENT_ID
+    # client_secret_env: VESSEL_X_CLIENT_SECRET
+    # chat_keys_env: VESSEL_X_CHAT_KEYS            # optional; X Chat DMs always use API
+    # chat_key_version_env: VESSEL_X_CHAT_KEY_VERSION
 ```
 
 - Needs no extra dependencies (pure Python standard-library CDP client). Run an external Chromium/Chrome/Edge browser with `--remote-debugging-port=9222` (and a dedicated `--user-data-dir`) that you signed into manually.
-- Read-only in 0.18.0 (mentions, `x_read_timeline`, `x_search`, `image_view`, `sticker_save`); no posting, replying, reposting or X Chat DMs. `x-auth` and `x-chat` do not apply.
+- Supports mentions polling, `x_read_timeline`, `x_search`, `image_view`, `sticker_save`, and (unless `allow_writes: false`) public writes `x_post`, `x_reply`, `x_repost` (up to 4 images via in-memory `DataTransfer`), `x_like` and `x_follow`. X Chat private messages remain API-only.
+- **Automatic failover (`XHybridAdapter`)**: if both `client_id_env` and `client_secret_env` (plus any standard X API options like `prices`, `poll`, `chat_keys_env`/`chat_key_version_env`) are configured under `mode: browser`, public operations run through the browser first at `$0` and automatically fail over to X API when the browser hits a channel failure (login loss, challenge, HTTP 429, CDP disconnect/timeout or unparsable response). Browser cooldown (`pause_hours`, persisted in `adapter_data.x.browser_paused_until`) automatically resumes the browser when it expires; post-commit ambiguous writes never double-post via API (reconciled via GET only); `x_like` and `x_follow` return a clear unavailability notice during browser cooldown; X Chat DMs always use API. Pure browser mode (without `client_id_env`/`client_secret_env`) rejects `x-auth` and `x-chat`; hybrid mode allows both.
 - `cdp_url` rejects credentials, queries and fragments; `http://` and `ws://` allow only `localhost`, `127.0.0.1`, `::1`, `host.docker.internal` or a single-label Docker service name (such as `browser`).
-- Login redirects, account mismatches, challenge/lock pages or HTTP 429 pause only X for `pause_hours` without retrying or bypassing. Non-API automation carries X account suspension risk; test on a separate account first.
+- Without backup X API credentials, login redirects, account mismatches, challenge/lock pages or HTTP 429 pause only X for `pause_hours` without retrying or bypassing. Non-API automation carries X account suspension risk; test on a separate account first.
 
 ### telegram
 

@@ -155,26 +155,34 @@ adapters:
 
 请对照 X 当前的价目表调整；默认值是偏保守的估计。
 
-**实验性网页脚本模式（`mode: browser`，只读）**：
+**实验性网页脚本模式（`mode: browser`，可选搭配备用 X API 自动切换）**：
 
 ```yaml
 adapters:
   x:
     kind: x                           # 必需
-    mode: browser                     # 与 API 密钥和价格配置互斥
+    mode: browser                     # 公开操作优先走浏览器
     account_id: "1000002"             # 必需；Bot 自己的 X 数字 ID，加引号
     cdp_url: http://host.docker.internal:9222  # 必需；外部已登录浏览器的 CDP 地址
     enabled: true                     # 默认 true
-    max_operations_per_wake: 30       # 默认 30，范围 1–100
+    allow_writes: true                # 默认 true；设为 false 可保持只读
+    # max_operations_per_wake: 30     # 可选；默认不限次（设置时范围 1–100）
     min_interval_seconds: 3           # 默认 3，范围 1–60
     timeout_seconds: 30               # 默认 30
-    pause_hours: 12                   # 默认 12，范围 1–168
+    pause_hours: 2                    # 默认 2，范围 0.25–168
+
+    # 可选：同时配置两项 OAuth 环境变量名后，启用「网页主用 + 备用 API 自动切换」
+    # client_id_env: VESSEL_X_CLIENT_ID
+    # client_secret_env: VESSEL_X_CLIENT_SECRET
+    # chat_keys_env: VESSEL_X_CHAT_KEYS            # 可选；X Chat 私信始终走 API
+    # chat_key_version_env: VESSEL_X_CHAT_KEY_VERSION
 ```
 
 - 无需安装任何额外依赖（纯 Python 标准库 CDP 客户端）。只需在宿主机或独立容器运行开启 `--remote-debugging-port=9222`（搭配独立 `--user-data-dir`）的 Chromium/Chrome/Edge，由主人手动登录 Bot 的 X 账号即可。
-- 0.18.0 为只读（提及轮询、`x_read_timeline`、`x_search`、`image_view`、`sticker_save`）；不含发帖、回复、转发和网页私信，`x-auth` / `x-chat` 不适用。
+- 支持提及轮询、`x_read_timeline`、`x_search`、`image_view`、`sticker_save`，以及默认开启的公开写操作 `x_post`、`x_reply`、`x_repost`（发帖和回复最多附带 4 张图，内存 `DataTransfer` 传图）、`x_like` 和 `x_follow`（设为 `allow_writes: false` 可保持只读）。X Chat 私信继续只走 API。
+- **主备自动切换（`XHybridAdapter`）**：在 `mode: browser` 下同时配置 `client_id_env` 和 `client_secret_env`（及任意标准 X API 选项如 `prices`、`poll`、`chat_keys_env`/`chat_key_version_env`）时，公开读写优先走浏览器（`$0`），遇到通道故障（掉登录、验证页、HTTP 429、CDP 断连/超时、解析失败）自动将浏览器冷却并切到备用 X API；冷却截止时间持久化在 `adapter_data.x.browser_paused_until`，到期自动切回浏览器；已提交但结果不明的浏览器写操作绝不用 API 重发，仅走 GET 对账；冷却期间 `x_like` 和 `x_follow` 返回明确不可用提示；X Chat 私信始终走 API。纯浏览器模式（不配 OAuth 凭据）继续拒绝 `x-auth` / `x-chat`，混合模式两者均可直接使用。
 - `cdp_url` 拒绝带用户名、密码、查询串或片段；`http://` 和 `ws://` 仅允许 `localhost`、`127.0.0.1`、`::1`、`host.docker.internal` 或单段 Docker 服务名（如 `browser`）。
-- 遇到登录跳转、账号不符、人机验证/锁号页或 HTTP 429 立刻仅暂停 X `pause_hours` 小时，不重试也不绕过。非 API 自动化存在封号风险，建议先用独立测试号。
+- 未配置备用 X API 时，遇到登录跳转、账号不符、人机验证/锁号页或 HTTP 429 立刻仅暂停 X `pause_hours` 小时，不重试也不绕过。非 API 自动化存在封号风险，建议先用独立测试号。
 
 ### telegram
 

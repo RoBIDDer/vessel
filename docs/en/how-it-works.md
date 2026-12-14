@@ -136,8 +136,9 @@ You start each session with low thinking. Your thinking levels, from quickest to
 | `do_nothing` | all sessions | free |
 | `next_wake` | main | free |
 | `set_thinking` | all sessions, when `provider.thinking` is configured | free; deeper levels make the following model calls cost more |
-| `x_post`, `x_reply`, `x_repost` | main | X API, outside the allowance |
-| `x_read_timeline`, `x_search` | main | X API, outside the allowance |
+| `x_post`, `x_reply`, `x_repost` | main | X API (outside the allowance) or free in `mode: browser` |
+| `x_like`, `x_follow` | main (`mode: browser`, unless `allow_writes: false`) | free (unavailable during browser cooldown on API failover) |
+| `x_read_timeline`, `x_search` | main | X API (outside the allowance) or free in `mode: browser` |
 | `x_dm_open` | main | X API, outside the allowance (one event at a time, at most one request a second) |
 | `x_dm_read_more` | private | X API, outside the allowance |
 | `x_dm_reply` | private | X API, outside the allowance |
