@@ -1,0 +1,70 @@
+# Example deployment of one bot with a dedicated Docker Chromium sidecar (X browser mode).
+#
+# Copy this file and secrets.env.example into a private folder outside the
+# repository (one folder per bot), rename them to compose.yaml and secrets.env,
+# then edit the values marked below. See docs/en/deployment.md.
+#
+# Architecture:
+# - `browser` runs full Chromium inside a virtual display (Xvfb) with a web login UI
+#   bound ONLY to 127.0.0.1:3000 (access over SSH tunnel on a headless VPS).
+# - `bot` shares the `browser` network namespace (`network_mode: "service:browser"`),
+#   so `adapters.x.cdp_url` in instance.yaml is simply `http://127.0.0.1:9222` and
+#   CDP port 9222 is never exposed outside this bot's pod.
+# - When running multiple bots on one host, give each bot its own folder, unique
+#   `name`, and distinct loopback login port (e.g. 127.0.0.1:3001:3000).
+
+name: vessel-example            # change per bot; must be unique on this machine
+
+services:
+  browser:
+    image: lscr.io/linuxserver/chromium:latest
+    shm_size: "1gb"             # prevents Chromium tab crashes on heavy web apps
+    security_opt:
+      - seccomp:unconfined      # needed for Chromium's sandbox inside Linux containers
+    environment:
+      PUID: "1000"
+      PGID: "1000"
+      TZ: UTC
+      # Chrome 136+ requires an explicit --user-data-dir alongside --remote-debugging-port.
+      CHROME_CLI: "--remote-debugging-port=9222 --user-data-dir=/config/vessel-profile https://x.com/home"
+      # Optional: add HTTP basic auth to the web login UI if other local users share this host.
+      # CUSTOM_USER: admin
+      # PASSWORD: change-me
+    volumes:
+      - ./browser-profile:/config  # persists Chromium cookies and X login session across restarts
+    ports:
+      # Loopback ONLY — never expose 3000 publicly. On a VPS, connect via:
+      #   ssh -L 3000:127.0.0.1:3000 user@your-vps
+      # then open http://127.0.0.1:3000 in your local browser to sign in to X.
+      - "127.0.0.1:3000:3000"
+    restart: unless-stopped
+    # If bot needs to reach a service running on the host (e.g. local OpenViking):
+    # extra_hosts:
+    #   - "host.docker.internal:host-gateway"
+
+  bot:
+    build:
+      context: /path/to/Vessel  # your checkout of this repository
+    image: vessel:0.19.0        # tag with the version you built
+    network_mode: "service:browser"
+    depends_on:
+      - browser
+    command: ["python", "-m", "vessel", "run", "--data", "/data"]
+    env_file: ./secrets.env
+    environment:
+      # OpenViking mode: the instance lives under this root in OpenViking.
+      # It must end with "/" and should be under resources/, not memories/.
+      VESSEL_INSTANCE_URI: viking://user/example/resources/
+      TZ: UTC
+    volumes:
+      - ./data:/data            # state, tokens, local records and caches
+    restart: unless-stopped
+    # Give the bot time to finish the current wake when stopping.
+    stop_grace_period: 3m
+
+# Local directory mode (no OpenViking for the instance itself) instead:
+#   command: ["python", "-m", "vessel", "run", "--instance", "/instance", "--data", "/data"]
+#   volumes:
+#     - ./instance:/instance:ro
+#     - ./data:/data
+# and remove VESSEL_INSTANCE_URI.

@@ -113,6 +113,32 @@ Good to know:
 - Collecting costs nothing. What the bot reads counts toward its allowance like any other conversation, and a busy group can use it up.
 - Bots do not see each other's messages on Telegram.
 
+## X browser mode (Docker sidecar & desktop Chrome)
+
+Optional. Instead of (or as the zero-cost primary channel in front of) X API, a bot can act on X through a logged-in Chromium browser over CDP (`adapters.x.mode: browser`). Vessel itself needs no extra packages; you run one dedicated browser per bot.
+
+### Option 1: Docker Chromium sidecar (recommended for headless VPS)
+
+Use [deploy/compose.browser.example.yaml](../../deploy/compose.browser.example.yaml) as your `compose.yaml`. It pairs `bot` with a `lscr.io/linuxserver/chromium:latest` sidecar (multi-arch `amd64`/`arm64`) that runs full Chromium inside a virtual display (Xvfb) with an on-demand web desktop login UI:
+
+- `bot` uses `network_mode: "service:browser"`, so in `instance.yaml` set `cdp_url: http://127.0.0.1:9222`. CDP port `9222` stays private inside the pod and is never exposed on the host or public network.
+- Cookies and the X session persist in `./browser-profile` (never uploaded; keep permissions tight, like `./data`).
+- Start the browser sidecar first:
+  ```sh
+  docker compose up -d browser
+  ```
+- On a headless VPS, forward the loopback-only web login UI over SSH (never bind port `3000` to `0.0.0.0`):
+  ```sh
+  ssh -L 3000:127.0.0.1:3000 user@your-vps
+  ```
+  Open `http://127.0.0.1:3000` in your local browser, sign in manually to the bot's X account (including any 2FA or verification challenge), and close the SSH tunnel when done. If X ever asks for verification again later, reopen the same SSH tunnel to resolve it manually.
+- Running multiple bots on one VPS: give each bot its own folder, unique Compose `name`, its own `./browser-profile`, and a distinct loopback port (`127.0.0.1:3001:3000`, `127.0.0.1:3002:3000`, ...). Inside each bot's `instance.yaml`, `cdp_url` stays `http://127.0.0.1:9222`. Budget roughly 400–600 MB RAM per Chromium sidecar.
+- **VPS datacenter IP note**: datacenter IPs trigger X rate limits and verification challenges more often than residential connections. On a VPS, pairing `mode: browser` with optional backup X API credentials (`client_id_env` + `client_secret_env`) is strongly recommended so Vessel automatically fails over to the API during browser cooldowns.
+
+### Option 2: Desktop Chrome / Chromium on your own machine
+
+If you run Docker Desktop on a PC/Mac, you can also point `cdp_url` at a local Chrome/Chromium/Edge launched with `--remote-debugging-port=9222` and a dedicated `--user-data-dir`, using `cdp_url: http://host.docker.internal:9222` in `instance.yaml`. Sign in manually to the bot's X account in that window.
+
 ## Bilibili (read-only)
 
 Optional. Give each bot its own dedicated Bilibili account and sign in from that bot's deployment folder:

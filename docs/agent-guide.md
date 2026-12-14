@@ -41,7 +41,7 @@ Expect all tests to pass and one wake of a fake bot on a fake platform to finish
 ## 3. Prepare the deployment folder
 
 1. Create `mybot/` somewhere outside the checkout.
-2. Copy `deploy/compose.example.yaml` to `mybot/compose.yaml` and `deploy/secrets.env.example` to `mybot/secrets.env`.
+2. Copy `deploy/compose.example.yaml` (or `deploy/compose.browser.example.yaml` if using X browser mode on a VPS or in Docker) to `mybot/compose.yaml` and `deploy/secrets.env.example` to `mybot/secrets.env`.
 3. In `compose.yaml` set the project `name`, `build.context` (path to the checkout), the image tag (the version in `pyproject.toml`) and, in OpenViking mode, `VESSEL_INSTANCE_URI` (ends with `/`, under `resources/`).
 4. Copy `instances/example/` to `mybot/instance/` and edit `instance.yaml` for the chosen model, platform (`kind: x` and/or `kind: telegram`), owner, timezone and budget. Every key is described in the [configuration reference](en/configuration.md). The `*_env` keys name environment variables; the values go only in `secrets.env`.
 5. Help the person write `soul.md` (their words, read-only to the bot), and draft `persona.md` and `conduct.md` with them.

@@ -113,6 +113,32 @@ docker compose run --rm -v "$PWD:/secrets" bot python -m vessel x-chat unlock --
 - 收消息不花钱。Bot 看的内容和平时聊天一样算零花钱，群太热闹可能很快用完。
 - 在 Telegram 上，Bot 之间互相看不到对方的消息。
 
+## X 网页脚本模式（Docker 边车与桌面 Chrome）
+
+可选。你可以让 Bot 通过已登录的 Chromium 浏览器经 CDP 操作 X（`adapters.x.mode: browser`），既可单独使用，也可作为「网页主用 + 备用 X API 自动切换」的主通道。Vessel 镜像本身不加任何额外依赖；**每个启用网页模式的 Bot 需要各自独立的浏览器**。
+
+### 方式一：Docker Chromium 边车（无显示器 VPS 推荐）
+
+使用 [deploy/compose.browser.example.yaml](../../deploy/compose.browser.example.yaml) 作为该 Bot 的 `compose.yaml`。它把 `bot` 和 `lscr.io/linuxserver/chromium:latest` 边车（支持 `amd64` / `arm64`）配对，在虚拟显示器（Xvfb）里运行完整 Chromium，并提供按需打开的网页登录界面：
+
+- `bot` 使用 `network_mode: "service:browser"` 共享边车网络命名空间，因此在 `instance.yaml` 中直接写 `cdp_url: http://127.0.0.1:9222` 即可，CDP `9222` 端口不会暴露到宿主机或公网。
+- Cookie 与 X 登录态持久化在 `./browser-profile` 目录中（不会上传；请像 `./data` 一样保护目录权限）。
+- 先启动浏览器边车：
+  ```sh
+  docker compose up -d browser
+  ```
+- 在无显示器的 VPS 上，通过 SSH 端口转发访问仅绑定 `127.0.0.1` 的网页登录端（切勿把 `3000` 端口暴露到 `0.0.0.0`）：
+  ```sh
+  ssh -L 3000:127.0.0.1:3000 user@your-vps
+  ```
+  在本机浏览器打开 `http://127.0.0.1:3000`，手动登录该 Bot 的 X 账号（含 2FA 或人机验证），登录完成后关闭 SSH 隧道即可。以后万一遇到登录失效或验证页，再次用同一条 SSH 隧道连上去手动处理即可。
+- 同机运行多个 Bot 时：每个 Bot 独立目录、唯一 Compose `name`、独立 `./browser-profile` 与不同的本机回环登录端口（如 `127.0.0.1:3001:3000`、`127.0.0.1:3002:3000`）；各自 `instance.yaml` 里的 `cdp_url` 统一保持 `http://127.0.0.1:9222`。每个 Chromium 边车约占 400–600 MB 内存。
+- **VPS 机房 IP 提示**：数据中心 IP 比家宽更容易触发 X 的 429 或验证页，在 VPS 上强烈建议同时配置备用 X API 凭据（`client_id_env` + `client_secret_env`），浏览器触发冷却时自动切到备用 API，不中断运行。
+
+### 方式二：本机桌面 Chrome / Chromium
+
+如果在个人电脑上用 Docker Desktop，也可以在本机直接用 `--remote-debugging-port=9222` 加独立 `--user-data-dir` 启动 Chrome/Chromium/Edge，手动登录 Bot 的 X 账号，然后在 `instance.yaml` 里填 `cdp_url: http://host.docker.internal:9222`。
+
 ## Bilibili（只读）
 
 可选。为每个 Bot 准备各自独立的专用 B 站账号，在该 Bot 的部署文件夹里扫码登录：

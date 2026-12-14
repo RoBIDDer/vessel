@@ -178,7 +178,7 @@ adapters:
     # chat_key_version_env: VESSEL_X_CHAT_KEY_VERSION
 ```
 
-- 无需安装任何额外依赖（纯 Python 标准库 CDP 客户端）。只需在宿主机或独立容器运行开启 `--remote-debugging-port=9222`（搭配独立 `--user-data-dir`）的 Chromium/Chrome/Edge，由主人手动登录 Bot 的 X 账号即可。
+- 无需安装任何额外依赖（纯 Python 标准库 CDP 客户端）。在无显示器 VPS 上，推荐使用 [deploy/compose.browser.example.yaml](../../deploy/compose.browser.example.yaml) 的 Docker Chromium 边车（通过 `network_mode: "service:browser"` 直接填 `cdp_url: http://127.0.0.1:9222`，SSH 隧道网页登录）；在个人桌面电脑上，也可在宿主机用 `--remote-debugging-port=9222` 搭配独立 `--user-data-dir` 启动 Chrome/Chromium/Edge 并填 `cdp_url: http://host.docker.internal:9222`。详见[部署指南](deployment.md#x-网页脚本模式docker-边车与桌面-chrome)。
 - 支持提及轮询、`x_read_timeline`、`x_search`、`image_view`、`sticker_save`，以及默认开启的公开写操作 `x_post`、`x_reply`、`x_repost`（发帖和回复最多附带 4 张图，内存 `DataTransfer` 传图）、`x_like` 和 `x_follow`（设为 `allow_writes: false` 可保持只读）。X Chat 私信继续只走 API。
 - **主备自动切换（`XHybridAdapter`）**：在 `mode: browser` 下同时配置 `client_id_env` 和 `client_secret_env`（及任意标准 X API 选项如 `prices`、`poll`、`chat_keys_env`/`chat_key_version_env`）时，公开读写优先走浏览器（`$0`），遇到通道故障（掉登录、验证页、HTTP 429、CDP 断连/超时、解析失败）自动将浏览器冷却并切到备用 X API；冷却截止时间持久化在 `adapter_data.x.browser_paused_until`，到期自动切回浏览器；已提交但结果不明的浏览器写操作绝不用 API 重发，仅走 GET 对账；冷却期间 `x_like` 和 `x_follow` 返回明确不可用提示；X Chat 私信始终走 API。纯浏览器模式（不配 OAuth 凭据）继续拒绝 `x-auth` / `x-chat`，混合模式两者均可直接使用。
 - `cdp_url` 拒绝带用户名、密码、查询串或片段；`http://` 和 `ws://` 仅允许 `localhost`、`127.0.0.1`、`::1`、`host.docker.internal` 或单段 Docker 服务名（如 `browser`）。

@@ -4,7 +4,7 @@
 
 In X browser mode (`adapters.x.mode: browser`), you can now also act publicly on X — and if your owner configured backup X API credentials, Vessel automatically switches to the API when the browser hits a temporary block.
 
-- Public browser writes are enabled by default (unless your owner sets `allow_writes: false`): `x_post`, `x_reply`, `x_repost` (up to 4 images on posts and replies), `x_like` and `x_follow`. You can only like, reply to or repost posts seen this round, and only follow authors seen this round.
+- Public browser writes are enabled by default (unless your owner sets `allow_writes: false`): `x_post`, `x_reply`, `x_repost` (up to 4 images on posts and replies), `x_like` and `x_follow`. You can only like, reply to or repost posts seen this round, and only follow authors seen this round. Unlike X API mode, while using the browser you can reply to posts you read from `x_read_timeline` or `x_search` even when they did not @-mention you (unless the author restricted replies on X, or the browser is temporarily paused on backup API).
 - There is no default per-wake browser operation cap (still paced at least 3 seconds apart), and browser cooldown on login loss, challenges or HTTP 429 is now 2 hours by default.
 - If backup X API credentials are also configured, public operations use the browser first at zero API cost and automatically fall back to X API during a browser cooldown, then return to the browser once cooldown expires. During a browser cooldown, `x_like` and `x_follow` are unavailable and will tell you when the browser resumes. X Chat private messages continue to use the API.
 
