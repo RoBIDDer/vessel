@@ -161,7 +161,7 @@ Check X's current pricing and adjust; the defaults are conservative estimates.
 adapters:
   x:
     kind: x                           # required
-    mode: browser                     # browser-primary public operations
+    mode: browser                     # browser-primary public operations and X Chat
     account_id: "1000002"             # required; bot's numeric X ID, quoted
     cdp_url: http://host.docker.internal:9222  # required; external logged-in browser CDP endpoint
     enabled: true                     # default true
@@ -175,7 +175,7 @@ adapters:
     # Optional: configure both OAuth env vars to enable automatic failover to backup X API
     # client_id_env: VESSEL_X_CLIENT_ID
     # client_secret_env: VESSEL_X_CLIENT_SECRET
-    # chat_keys_env: VESSEL_X_CHAT_KEYS            # optional; X Chat DMs always use API
+    # chat_keys_env: VESSEL_X_CHAT_KEYS            # optional; backup X Chat API failover (or API-only when browser_chat: false)
     # chat_key_version_env: VESSEL_X_CHAT_KEY_VERSION
 ```
 

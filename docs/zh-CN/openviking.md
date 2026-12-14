@@ -10,7 +10,7 @@ OpenViking 是独立项目，有自己的许可证和文档，Vessel 不包含�
 
 | 用途 | 本地目录模式 | OpenViking 模式 |
 | --- | --- | --- |
-| 记忆（public/、private/、users/、各级总结） | 本地文件，或 OpenViking | OpenViking |
+| 记忆（public/、private/、users/、groups/、各级总结） | 本地文件，或 OpenViking | OpenViking |
 | 实例文件（`instance.yaml`、灵魂、人设、规矩） | 主机上的文件夹 | `<根>/instance/` |
 | 对话归档 | 无 | 有 |
 | 状态镜像、把 Bot 搬到另一台机器 | 无 | 有 |

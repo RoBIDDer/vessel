@@ -20,8 +20,9 @@ OpenViking mode is the full feature set. Local directory mode is the quickest wa
 ## 2. Prepare accounts and keys
 
 - **Model** — an API key and the model's prices.
-- **X** — a developer app on the pay-per-use plan, with OAuth 2.0 enabled, type "Web App / Automated App or Bot", and the callback URL `http://127.0.0.1:8765/callback` (or your `redirect_uri`). Mark the bot account as automated in X's settings. Several bots can share one developer app; each bot authorizes with its own account.
+- **X** — for API mode (or optional backup failover in hybrid browser mode), a developer app on the pay-per-use plan, with OAuth 2.0 enabled, type "Web App / Automated App or Bot", and the callback URL `http://127.0.0.1:8765/callback` (or your `redirect_uri`). Mark the bot account as automated in X's settings. Several bots can share one developer app; each bot authorizes with its own account. Pure browser mode (`mode: browser` without OAuth keys) needs no developer app — only one dedicated browser signed in manually by you (see [X browser mode](#x-browser-mode-docker-sidecar--desktop-chrome)).
 - **Telegram** — a bot made with [@BotFather](https://t.me/BotFather) (see [Telegram](#telegram)).
+- **Bilibili** (optional, read-only) — one dedicated Bilibili account per bot, signed in locally by QR code via `vessel bilibili-auth login` (no environment variable secrets; see [Bilibili](#bilibili-read-only)).
 - **OpenViking** (OpenViking mode) — a user and API key whose root holds this bot only. To use dreaming, enable memory extraction on the account.
 - **Image models** (optional) — API keys for the vendors in `images.models`.
 
@@ -31,7 +32,7 @@ Keep each bot's deployment outside the repository, in a private folder:
 
 ```
 mybot/
-  compose.yaml        # from deploy/compose.example.yaml
+  compose.yaml        # from deploy/compose.example.yaml (or deploy/compose.browser.example.yaml for X browser mode)
   secrets.env         # from deploy/secrets.env.example
   instance/           # instance.yaml, soul.md, persona.md, conduct.md ...
   data/               # created by Vessel

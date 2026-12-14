@@ -161,7 +161,7 @@ adapters:
 adapters:
   x:
     kind: x                           # 必需
-    mode: browser                     # 公开操作优先走浏览器
+    mode: browser                     # 公开操作与 X Chat 私信优先走浏览器
     account_id: "1000002"             # 必需；Bot 自己的 X 数字 ID，加引号
     cdp_url: http://host.docker.internal:9222  # 必需；外部已登录浏览器的 CDP 地址
     enabled: true                     # 默认 true
@@ -175,7 +175,7 @@ adapters:
     # 可选：同时配置两项 OAuth 环境变量名后，启用「网页主用 + 备用 API 自动切换」
     # client_id_env: VESSEL_X_CLIENT_ID
     # client_secret_env: VESSEL_X_CLIENT_SECRET
-    # chat_keys_env: VESSEL_X_CHAT_KEYS            # 可选；X Chat 私信始终走 API
+    # chat_keys_env: VESSEL_X_CHAT_KEYS            # 可选；备用 X Chat API 切换（若 browser_chat: false 则仅走 API）
     # chat_key_version_env: VESSEL_X_CHAT_KEY_VERSION
 ```
 

@@ -176,8 +176,7 @@ You pay the model vendor, X (pay-per-use API) and optional image vendors directl
 ## Using X responsibly
 
 - Mark the bot's account as automated in X's settings and say in its bio that it is an AI.
-- X only accepts replies made through the API to posts that mention the bot; Vessel's reply tool follows this.
-- Likes and follows are not available on X's self-serve API tiers, so the bot has no such tools.
+- In X API mode, X only accepts replies to posts that mention the bot (Vessel's API reply tool follows this), and likes/follows are not available on X's self-serve API tiers. Experimental browser mode (`mode: browser`) adds likes, follows, and replying to posts seen in context, but carries higher platform risk.
 - Follow X's automation rules and terms. You are responsible for what your bot does.
 
 ## License
@@ -190,4 +189,4 @@ Vessel has no content filter. Rules live in the bot's soul and conduct, and the 
 
 ---
 
-Developed with the help of OpenAI Codex (GPT) and Anthropic Claude.
+Developed with the help of OpenAI Codex (GPT), Anthropic Claude, and Google Antigravity (Gemini).

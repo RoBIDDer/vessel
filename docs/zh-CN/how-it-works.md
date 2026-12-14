@@ -174,6 +174,7 @@ You start each session with low thinking. Your thinking levels, from quickest to
 | `public/` | 在哪里都能说的事 |
 | `private/` | 主人的私事 |
 | `users/<platform>-<id>/` | 关于某个人、他不希望被传出去的事 |
+| `groups/<platform>-<id>/` | 某个群聊里或关于该群聊的事 |
 | `*/daily/`、`weekly/`、`monthly/`、`yearly/` | Bot 在提醒后写的总结 |
 | `public/persona_growth.md`、`public/conduct.md` | Bot 对自己的看法和自己的规矩 |
 | `public/milestones.md`、`private/milestones.md` | 重大事件，由 Bot 维护 |
