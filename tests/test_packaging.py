@@ -28,4 +28,5 @@ def test_image_build_ships_license_before_install() -> None:
     copy = "COPY pyproject.toml README.md LICENSE ./"
     assert copy in content
     assert content.index(copy) < content.index("RUN pip install")
-    assert "!LICENSE" in (ROOT / ".dockerignore").read_text(encoding="utf-8").splitlines()
+    ignore = (ROOT / ".dockerignore").read_text(encoding="utf-8").splitlines()
+    assert "!LICENSE" in ignore and "!NOTICE" in ignore
