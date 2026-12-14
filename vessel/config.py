@@ -242,6 +242,34 @@ def endpoint(value: Any, label: str) -> str:
     return value.rstrip("/")
 
 
+def cdp_endpoint(value: Any, label: str) -> str:
+    value = string(value, label)
+    try:
+        parsed = urlsplit(value)
+        host = parsed.hostname
+        if (not host or parsed.scheme not in {"http", "https", "ws", "wss"}
+                or parsed.username is not None or parsed.password is not None
+                or re.search(r"[\s\x00-\x1f\x7f\\?#]", value)
+                or parsed.port == 0 or parsed.netloc.endswith(":")):
+            raise ValueError
+        if "[" in parsed.netloc:
+            # urlsplit validates the address but can ignore text outside the brackets.
+            if not re.fullmatch(r"\[[0-9a-fA-F:.]+\](?::[0-9]+)?", parsed.netloc):
+                raise ValueError
+        if parsed.scheme in {"http", "ws"}:
+            if (host not in {"localhost", "127.0.0.1", "::1", "host.docker.internal"}
+                    and not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,62}", host)):
+                raise ValueError
+        elif ":" not in host:
+            domain = host.encode("idna").decode("ascii").removesuffix(".")
+            if len(domain) > 253 or any(not re.fullmatch(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?", part)
+                                        for part in domain.split(".")):
+                raise ValueError
+    except ValueError:
+        raise ConfigError(f"Invalid CDP URL: {label}") from None
+    return value.rstrip("/")
+
+
 def memory_root(value: Any) -> str:
     value = string(value, "root_uri")
     if not value.startswith("viking://") or not value.endswith("/") or ".." in value or "\\" in value:
@@ -353,10 +381,31 @@ def adapter_config(platform: str, value: Any) -> Json:
                 raise ConfigError(f"Telegram {name} must be distinct negative numeric ID strings")
         if isinstance(value.get("groups"), list) and set(value["groups"]) & set(value.get("blocked_groups", [])):
             raise ConfigError("Telegram groups and blocked_groups must not overlap")
+    elif isinstance(value, dict) and value.get("kind") == "x" and value.get("mode") == "browser":
+        value = dict(table(value, {"kind", "mode", "enabled", "account_id", "cdp_url", "max_operations_per_wake",
+                                   "min_interval_seconds", "timeout_seconds", "pause_hours"},
+                           {"kind", "mode", "account_id", "cdp_url"}, "adapter.x"))
+        if platform != "x":
+            raise ConfigError("X adapter name must be x")
+        if not isinstance(value["account_id"], str) or not re.fullmatch(r"[0-9]+", value["account_id"]):
+            raise ConfigError("X account_id must be a quoted numeric ID")
+        value["cdp_url"] = cdp_endpoint(value["cdp_url"], "cdp_url")
+        limit = integer(value.get("max_operations_per_wake", 30), "max_operations_per_wake")
+        if limit > 100:
+            raise ConfigError("X max_operations_per_wake must not exceed 100")
+        value["max_operations_per_wake"] = limit
+        for key, default, high in (("min_interval_seconds", 3, 60), ("pause_hours", 12, 168)):
+            value[key] = number(value.get(key, default), key)
+            if not 1 <= value[key] <= high:
+                raise ConfigError(f"Invalid X browser range: {key}")
+        value["timeout_seconds"] = number(value.get("timeout_seconds", 30), "timeout_seconds", positive=True)
+        value.setdefault("enabled", True)
     elif isinstance(value, dict) and value.get("kind") == "x":
         from vessel.adapters.x.prices import DEFAULT_PRICES
 
-        value = dict(table(value, {"kind", "enabled", "account_id", "client_id_env", "client_secret_env",
+        if value.get("mode", "api") != "api":
+            raise ConfigError("X mode must be api or browser")
+        value = dict(table(value, {"kind", "mode", "enabled", "account_id", "client_id_env", "client_secret_env",
                                    "base_url", "authorize_url", "redirect_uri", "poll", "prices",
                                    "target_stop_hours", "timeout_seconds", "chat_keys_env", "chat_key_version_env"},
                            {"kind", "account_id", "client_id_env", "client_secret_env"}, "adapter.x"))

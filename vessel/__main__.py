@@ -26,12 +26,14 @@ from vessel.adapters.bilibili.auth import days_remaining, is_expired, masked_uid
 from vessel.adapters.bilibili.client import BilibiliError
 from vessel.adapters.telegram.client import TelegramError
 from vessel.adapters.telegram.groups import check as check_telegram_groups
+from vessel.adapters.x import XBrowserAdapter
 from vessel.adapters.x.auth import XAuth
 from vessel.adapters.x.chat import records
 from vessel.adapters.x.chat_crypto import ChatCryptoError, unlock_keys
 from vessel.adapters.x.client import XClient
 from vessel.adapters.x.errors import XError
 from vessel.adapters.x.prices import prices as x_prices
+from vessel.browser.types import BrowserError
 from vessel.config import ConfigError, InstanceConfig, load_config, resolve_secret
 from vessel.core.budget import format_money
 from vessel.core.heartbeat import Heartbeat
@@ -298,6 +300,19 @@ def check_instance(config: InstanceConfig, data_dir: Path, *, skip_model: bool, 
                 continue
             if settings["kind"] != "x" or not settings.get("enabled", True):
                 continue
+            if settings.get("mode", "api") == "browser":
+                try:
+                    browser = cast(XBrowserAdapter, build_adapter(name, settings, data_dir))
+                    matches, message = browser.check()
+                    print(message)
+                    passed = passed and matches
+                except BrowserError as error:
+                    print(f"X (browser): check failed; {error.says}")
+                    passed = False
+                except Exception:
+                    print("X (browser): check failed")
+                    passed = False
+                continue
             if not (data_dir / "x_tokens.json").is_file():
                 print("X: no tokens; run x-auth first")
                 passed = False
@@ -371,6 +386,9 @@ def x_auth_command(config: InstanceConfig, data_dir: Path, command: str, url: st
     if settings.get("kind") != "x":
         print("X: the instance has no X adapter")
         return 1
+    if settings.get("mode", "api") == "browser":
+        print("X: x-auth is only for API mode; browser mode uses the logged-in browser at cdp_url")
+        return 1
     missing = []
     for key in ("client_id_env", "client_secret_env"):
         try:
@@ -402,10 +420,13 @@ def x_auth_command(config: InstanceConfig, data_dir: Path, command: str, url: st
 
 
 def x_chat_command(config: InstanceConfig, data_dir: Path, append_env: Path, *, force: bool = False) -> int:
+    settings = config.adapters.get("x", {})
+    if settings.get("kind") == "x" and settings.get("mode", "api") == "browser":
+        print("X: x-chat is not supported in browser mode")
+        return 1
     if not sys.stdin.isatty():
         print("X Chat: unlock only works in an interactive terminal")
         return 1
-    settings = config.adapters.get("x", {})
     if settings.get("kind") != "x":
         print("X: the instance has no X adapter")
         return 1

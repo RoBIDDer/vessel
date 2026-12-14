@@ -1,0 +1,404 @@
+"""Read-only snapshots from a temporary tab in an externally managed browser."""
+
+from __future__ import annotations
+
+import base64
+from contextlib import ExitStack, suppress
+from dataclasses import replace
+import hashlib
+from ipaddress import ip_address
+import json
+import os
+import socket
+import ssl
+import struct
+import time
+from urllib.error import URLError
+from urllib.parse import SplitResult, quote, urlsplit
+from urllib.request import ProxyHandler, Request, build_opener
+
+from vessel.browser.types import BrowserError, CapturedResponse, PageSnapshot
+from vessel.http import _NoRedirect
+from vessel.types import Json
+
+MAX_BODY = 5 * 1024 * 1024
+MAX_RESPONSES = 30
+# A CDP JSON envelope can contain base64 or up to six bytes per escaped character.
+_MAX_MESSAGE = 32 * 1024 * 1024
+_MAX_HEADERS = 64 * 1024
+_GUID = b"258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
+
+
+def _remaining(deadline: float) -> float:
+    seconds = deadline - time.monotonic()
+    if seconds <= 0:
+        raise TimeoutError
+    return seconds
+
+
+def _port(endpoint: SplitResult) -> int:
+    return endpoint.port or (443 if endpoint.scheme in ("https", "wss") else 80)
+
+
+def _host_header(endpoint: SplitResult) -> str:
+    # Chrome accepts IP literals and localhost. Keep the configured name for TCP and TLS.
+    if endpoint.hostname != "localhost":
+        try:
+            ip_address(endpoint.hostname or "")
+        except ValueError:
+            return f"127.0.0.1:{_port(endpoint)}"
+    return endpoint.netloc
+
+
+def _endpoint(cdp_url: str, deadline: float) -> SplitResult:
+    endpoint = urlsplit(cdp_url)
+    if endpoint.scheme in ("ws", "wss"):
+        return endpoint
+    if endpoint.scheme not in ("http", "https"):
+        raise ValueError
+    request = Request(cdp_url.rstrip("/") + "/json/version", headers={"Host": _host_header(endpoint)})
+    # Discovery and the socket must reach the very same browser, even with a system proxy.
+    opener = build_opener(ProxyHandler({}), _NoRedirect())
+    try:
+        with opener.open(request, timeout=_remaining(deadline)) as response:
+            data = response.read(_MAX_HEADERS + 1)
+    except URLError as error:
+        if isinstance(error.reason, TimeoutError):
+            raise TimeoutError from None
+        raise
+    if len(data) > _MAX_HEADERS:
+        raise ValueError
+    advertised = urlsplit(json.loads(data)["webSocketDebuggerUrl"])
+    if advertised.scheme not in ("ws", "wss") or not advertised.hostname:
+        raise ValueError
+    scheme = "wss" if endpoint.scheme == "https" else "ws"
+    return advertised._replace(scheme=scheme, netloc=endpoint.netloc, fragment="")
+
+
+class _WebSocket:
+    """One synchronous RFC 6455 text stream, with no negotiated extensions."""
+
+    def __init__(self, sock: socket.socket) -> None:
+        self.sock = sock
+        self.buffer = bytearray()
+        self.fragments: bytearray | None = None
+        self.closed = False
+
+    def _read_more(self, deadline: float) -> None:
+        self.sock.settimeout(_remaining(deadline))
+        chunk = self.sock.recv(65536)
+        if not chunk:
+            raise ConnectionError
+        self.buffer.extend(chunk)
+
+    def handshake(self, endpoint: SplitResult, deadline: float) -> None:
+        key = base64.b64encode(os.urandom(16))
+        path = endpoint.path or "/"
+        if endpoint.query:
+            path += "?" + endpoint.query
+        path = quote(path, safe="/%?&=+:;,@!$'()*~")
+        request = (
+            f"GET {path} HTTP/1.1\r\nHost: {_host_header(endpoint)}\r\n"
+            "Upgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Version: 13\r\n"
+            f"Sec-WebSocket-Key: {key.decode('ascii')}\r\n\r\n"
+        )
+        self.sock.settimeout(_remaining(deadline))
+        self.sock.sendall(request.encode("ascii"))
+        while (end := self.buffer.find(b"\r\n\r\n")) < 0:
+            if len(self.buffer) >= _MAX_HEADERS:
+                raise ValueError
+            self._read_more(deadline)
+        if end > _MAX_HEADERS:
+            raise ValueError
+        status, *lines = bytes(self.buffer[:end]).split(b"\r\n")
+        del self.buffer[:end + 4]
+        headers = {}
+        for line in lines:
+            name, value = line.split(b":", 1)
+            headers[name.lower()] = value.strip()
+        expected = base64.b64encode(hashlib.sha1(key + _GUID).digest())
+        if (status.split()[:2] != [b"HTTP/1.1", b"101"]
+                or headers.get(b"upgrade", b"").lower() != b"websocket"
+                or b"upgrade" not in {token.strip().lower() for token in headers.get(b"connection", b"").split(b",")}
+                or headers.get(b"sec-websocket-accept") != expected):
+            raise ConnectionError
+
+    def send(self, payload: bytes, deadline: float, opcode: int = 1) -> None:
+        if self.closed:
+            raise ConnectionError
+        size = len(payload)
+        if size > _MAX_MESSAGE:
+            raise ValueError
+        if size < 126:
+            length = bytes([0x80 | size])
+        elif size < 65536:
+            length = struct.pack("!BH", 0xFE, size)
+        else:
+            length = struct.pack("!BQ", 0xFF, size)
+        mask = os.urandom(4)
+        masked = bytes(value ^ mask[i % 4] for i, value in enumerate(payload))
+        self.sock.settimeout(_remaining(deadline))
+        self.sock.sendall(bytes([0x80 | opcode]) + length + mask + masked)
+
+    def close(self, deadline: float, payload: bytes = b"") -> None:
+        if not self.closed:
+            with suppress(OSError):
+                self.send(payload, deadline, 8)
+            self.closed = True
+
+    def _frame(self, deadline: float) -> tuple[bool, int, bytes]:
+        # Consume only whole frames so an event wait can expire halfway through a read.
+        while len(self.buffer) < 2:
+            self._read_more(deadline)
+        first, size = self.buffer[:2]
+        final, opcode = bool(first & 0x80), first & 0x0F
+        if first & 0x70 or size & 0x80 or opcode not in (0, 1, 8, 9, 10):
+            raise ValueError
+        if opcode >= 8 and (not final or size > 125 or (opcode == 8 and size == 1)):
+            raise ValueError
+        offset = 2
+        if size >= 126:
+            offset += 2 if size == 126 else 8
+            while len(self.buffer) < offset:
+                self._read_more(deadline)
+            size = int.from_bytes(self.buffer[2:offset], "big")
+            if size < (126 if offset == 4 else 65536):
+                raise ValueError
+        if opcode < 8:
+            if (opcode == 0) != (self.fragments is not None):
+                raise ValueError
+            if size + len(self.fragments or b"") > _MAX_MESSAGE:
+                raise ValueError
+        end = offset + size
+        while len(self.buffer) < end:
+            self._read_more(deadline)
+        data = bytes(self.buffer[offset:end])
+        del self.buffer[:end]
+        return final, opcode, data
+
+    def receive(self, deadline: float) -> Json:
+        while True:
+            _remaining(deadline)
+            final, opcode, data = self._frame(deadline)
+            if opcode == 8:
+                self.close(deadline, data)
+                raise ConnectionError
+            if opcode == 9:
+                self.send(data, deadline, 10)
+                continue
+            if opcode == 10:
+                continue
+            if not final:
+                if self.fragments is None:
+                    self.fragments = bytearray()
+                self.fragments.extend(data)
+                continue
+            if self.fragments is not None:
+                self.fragments.extend(data)
+                data = bytes(self.fragments)
+                self.fragments = None
+            message = json.loads(data.decode("utf-8"))
+            if not isinstance(message, dict):
+                raise ValueError
+            return message
+
+
+class _CommandError(Exception):
+    """CDP rejected a command on an otherwise usable connection."""
+
+
+class _RateLimited(Exception):
+    def __init__(self, url: str) -> None:
+        super().__init__()
+        self.response = CapturedResponse(url, 429, "", b"")
+
+
+class _Capture:
+    def __init__(self, wait_patterns: tuple[str, ...], capture_patterns: tuple[str, ...]) -> None:
+        self.wait_patterns = wait_patterns
+        self.capture_patterns = capture_patterns
+        self.pending: dict[str, CapturedResponse] = {}
+        self.finished: set[str] = set()
+        self.ready = False
+
+    def event(self, method: str, params: Json) -> None:
+        if method == "Network.responseReceived":
+            response = params["response"]
+            url, status = response["url"], response["status"]
+            # A platform stop overrides every filter, including the capture count.
+            if status == 429:
+                raise _RateLimited(url)
+            if len(self.pending) >= MAX_RESPONSES:
+                return
+            headers = {key.lower(): value for key, value in response.get("headers", {}).items()}
+            mime = headers.get("content-type", response.get("mimeType", ""))
+            if self.capture_patterns:
+                if not any(pattern in url for pattern in self.capture_patterns):
+                    return
+            elif "application/json" not in mime.lower():
+                return
+            length = str(headers.get("content-length", ""))
+            if length.isdecimal() and (len(length) > 10 or int(length) > MAX_BODY):
+                return
+            self.pending[params["requestId"]] = CapturedResponse(url, status, mime, b"")
+        elif method == "Network.loadingFinished":
+            request_id = params["requestId"]
+            if request_id in self.pending:
+                self.finished.add(request_id)
+                if any(pattern in self.pending[request_id].url for pattern in self.wait_patterns):
+                    self.ready = True
+        elif not self.wait_patterns and method in ("Page.loadEventFired", "Page.domContentEventFired"):
+            self.ready = True
+
+
+_PAGE_INFO = """({
+    url: location.href,
+    title: document.title,
+    text: (document.body?.innerText ?? '').slice(0, 8000),
+    html: (document.documentElement?.outerHTML ?? '').slice(0, 16000)
+})"""
+
+
+class _Cdp:
+    """Serialize commands while consuming interleaved events for just our tab."""
+
+    def __init__(self, ws: _WebSocket, deadline: float) -> None:
+        self.ws = ws
+        self.deadline = deadline
+        self.sequence = 0
+        self.session_id: str | None = None
+        self.capture: _Capture | None = None
+
+    def _receive(self, deadline: float) -> Json:
+        message = self.ws.receive(deadline)
+        if (self.capture is not None and message.get("sessionId") == self.session_id
+                and "method" in message):
+            self.capture.event(message["method"], message.get("params", {}))
+        return message
+
+    def call(self, method: str, params: Json | None = None) -> Json:
+        self.sequence += 1
+        command: Json = {"id": self.sequence, "method": method, "params": params or {}}
+        if self.session_id is not None:
+            command["sessionId"] = self.session_id
+        self.ws.send(json.dumps(command).encode("utf-8"), self.deadline)
+        while True:
+            message = self._receive(self.deadline)
+            if message.get("id") != self.sequence:
+                continue
+            if "error" in message:
+                raise _CommandError
+            result = message["result"]
+            if not isinstance(result, dict):
+                raise ValueError
+            return result
+
+    def _wait(self, capture: _Capture) -> None:
+        # Reserve part of the same budget to inspect a login or challenge page.
+        until = self.deadline - min(1.0, _remaining(self.deadline) * 0.2)
+        try:
+            while not capture.ready:
+                self._receive(until)
+            if capture.wait_patterns:
+                # Collect nearby completions without waiting for the whole page to go idle.
+                drain = min(until, time.monotonic() + 0.05)
+                while True:
+                    self._receive(drain)
+        except TimeoutError:
+            pass
+
+    def _bodies(self, capture: _Capture) -> tuple[CapturedResponse, ...]:
+        responses = []
+        # Freeze the selection. More network events may arrive during each body read.
+        completed = [(key, item) for key, item in capture.pending.items() if key in capture.finished]
+        for request_id, item in completed:
+            try:
+                result = self.call("Network.getResponseBody", {"requestId": request_id})
+            except _CommandError:
+                # A cancelled request can have headers but no readable body.
+                continue
+            raw = result.get("body")
+            if not isinstance(raw, str):
+                continue
+            try:
+                if result.get("base64Encoded"):
+                    if len(raw) > 4 * ((MAX_BODY + 2) // 3):
+                        continue
+                    body = base64.b64decode(raw, validate=True)
+                else:
+                    if len(raw) > MAX_BODY:
+                        continue
+                    body = raw.encode("utf-8")
+            except ValueError:
+                continue
+            if len(body) <= MAX_BODY:
+                responses.append(replace(item, body=body))
+        return tuple(responses)
+
+    def snapshot(self, url: str, capture: _Capture) -> PageSnapshot:
+        target = self.call("Target.createTarget", {"url": "about:blank"})["targetId"]
+        deadline = self.deadline
+        try:
+            # Leave time to send closeTarget even if a session command times out.
+            self.deadline -= min(0.1, _remaining(deadline) * 0.05)
+            attached = self.call("Target.attachToTarget", {"targetId": target, "flatten": True})
+            self.session_id = attached["sessionId"]
+            if not isinstance(self.session_id, str) or not self.session_id:
+                raise ValueError
+            self.call("Network.enable")
+            self.call("Page.enable")
+            self.capture = capture
+            navigation = self.call("Page.navigate", {"url": url})
+            # Chrome can still render a challenge page after an HTTP error.
+            error = navigation.get("errorText")
+            if error and error != "net::ERR_HTTP_RESPONSE_CODE_FAILURE":
+                raise _CommandError
+            self._wait(capture)
+            info = self.call("Runtime.evaluate", {"expression": _PAGE_INFO, "returnByValue": True})
+            page = info["result"]["value"]
+            cookies = self.call("Network.getCookies", {"urls": [page["url"]]})
+            values = {item["name"]: item["value"] for item in cookies["cookies"]}
+            return PageSnapshot(page["url"], page["title"], page["text"][:8000], page["html"][:16000],
+                                values, self._bodies(capture))
+        except _RateLimited as stop:
+            return PageSnapshot(url, "", "", "", {}, (stop.response,))
+        finally:
+            self.capture = None
+            self.session_id = None
+            self.deadline = min(deadline, time.monotonic() + 1.0)
+            with suppress(Exception):
+                self.call("Target.closeTarget", {"targetId": target})
+
+
+class CdpDriver:
+    def __init__(self, cdp_url: str) -> None:
+        self.cdp_url = cdp_url
+
+    def close(self) -> None:
+        """Each open_page already releases its socket and temporary target."""
+
+    def open_page(self, url: str, *, wait_patterns: tuple[str, ...] = (),
+                  timeout_seconds: float = 30.0, capture_patterns: tuple[str, ...] = ()) -> PageSnapshot:
+        deadline = time.monotonic() + timeout_seconds
+        try:
+            endpoint = _endpoint(self.cdp_url, deadline)
+            host = endpoint.hostname
+            if not host:
+                raise ValueError
+            with ExitStack() as stack:
+                sock = socket.create_connection((host, _port(endpoint)), timeout=_remaining(deadline))
+                stack.callback(sock.close)
+                if endpoint.scheme == "wss":
+                    context = ssl.create_default_context()
+                    sock.settimeout(_remaining(deadline))
+                    sock = context.wrap_socket(sock, server_hostname=host)
+                    stack.callback(sock.close)
+                ws = _WebSocket(sock)
+                ws.handshake(endpoint, deadline)
+                stack.callback(ws.close, deadline)
+                return _Cdp(ws, deadline).snapshot(url, _Capture(wait_patterns, capture_patterns))
+        except TimeoutError:
+            raise BrowserError("timeout", says="Browser connection or navigation timed out") from None
+        except Exception:
+            # Transport and protocol errors can contain endpoint URLs or page data.
+            raise BrowserError("unavailable", says="Browser connection or page unavailable") from None

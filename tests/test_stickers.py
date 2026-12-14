@@ -714,7 +714,7 @@ def test_prices_are_configurable_and_version_updates_are_current(tmp_path: Path,
     assert "$" not in specs["image_view"].description and "tokens cost money" in specs["image_view"].description
     assert all("Free" in specs[name].description for name in ("sticker_search", "drawing_name", "sticker_save"))
     assert "copyright" in specs["sticker_save"].description and "privacy" in specs["sticker_save"].description
-    assert tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]["version"] == __version__ == "0.17.0"
+    assert tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]["version"] == __version__ == "0.18.0"
     assert "## 0.9.0\n" in (ROOT / "UPDATES.md").read_text(encoding="utf-8")
 
 

@@ -8,12 +8,23 @@ from typing import TYPE_CHECKING, Callable, Protocol
 if TYPE_CHECKING:
     from vessel.adapters.x.chat_crypto import DecryptResult
 
+from vessel.browser.types import PageSnapshot
 from vessel.types import (
     BackoffSignal, ChatResult, FetchedImage, GuardDecision, ImageData, ImageResult, InboundEvent, Json, MemoryHit, PollResult,
     ReconcileResult, Scope, ToolCall, ToolResult, ToolSpec,
 )
 
 from vessel.http import Transport  # Re-export the transport plugin contract.
+
+
+class BrowserDriver(Protocol):
+    """Optional scripted browser backend (CDP or offline fake)."""
+
+    def open_page(self, url: str, *, wait_patterns: tuple[str, ...] = (),
+                  timeout_seconds: float = 30.0,
+                  capture_patterns: tuple[str, ...] = ()) -> PageSnapshot: ...
+
+    def close(self) -> None: ...
 
 
 class Provider(Protocol):

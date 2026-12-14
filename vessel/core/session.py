@@ -326,9 +326,14 @@ class SessionRunner:
                 return ToolResult({"dry_run": True, "id": "c-dry-run"})
             if self.drawings is None:
                 return ToolResult("Drawing store is unavailable", error=True)
+            image = incoming.viewed
+            if source["kind"] == "x_post":
+                try:
+                    image = fetch({**source, "url": image.url}, original=True)
+                except Exception as error:
+                    self._image_failure(adapter, error, now, origin_scope)
+                    return ToolResult("Image could not be saved; try again later", error=True)
             try:
-                image = (fetch({**source, "url": incoming.viewed.url}, original=True)
-                         if source["kind"] == "x_post" else incoming.viewed)
                 origin = {"kind": source["kind"], "date": now.astimezone(self.config.zone).date().isoformat()}
                 if source["kind"] == "x_post":
                     origin["post_id"] = source["post_id"]
@@ -350,12 +355,7 @@ class SessionRunner:
             image = fetch(source, original=False)
         except Exception as error:
             self.budget.settle(token, getattr(error, "cost_usd", None), now)
-            signal = adapter.classify_error(error)
-            self.backoff.apply(signal, adapter.name, now)
-            if signal.kind == "global_pause":
-                action = self.backoff.action(signal, adapter.name, now, self.config.zone,
-                                             label=getattr(adapter, "label", adapter.name))
-                self.backoff.notice(signal, adapter.name, origin_scope, now, action)
+            signal = self._image_failure(adapter, error, now, origin_scope)
             return ToolResult({"error": "Image is temporarily unavailable", "platform_says":
                                platform_quoted(adapter.name, now.isoformat(), signal.status, signal.says)}, error=True)
         self.budget.settle(token, image.cost_usd, now)
@@ -366,6 +366,15 @@ class SessionRunner:
         self.shown_drawings.extend([{"type": "text", "text": label},
                                    {"type": "image", "mime": image.mime, "data": base64.b64encode(image.data).decode("ascii")}])
         return ToolResult({"ref": ref, "kind": image.kind, "width": image.width, "height": image.height}, cost_usd=image.cost_usd)
+
+    def _image_failure(self, adapter: Adapter, error: Exception, now: datetime, origin_scope: str) -> BackoffSignal:
+        signal = adapter.classify_error(error)
+        self.backoff.apply(signal, adapter.name, now)
+        if signal.kind == "global_pause":
+            action = self.backoff.action(signal, adapter.name, now, self.config.zone,
+                                         label=getattr(adapter, "label", adapter.name))
+            self.backoff.notice(signal, adapter.name, origin_scope, now, action)
+        return signal
 
     def _show_drawing(self, item: Json) -> None:
         if self.drawings is None:

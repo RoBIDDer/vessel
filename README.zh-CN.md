@@ -29,9 +29,15 @@
 
 一次醒来：
 
-<p align="center">
-  <img src="docs/assets/wake-cycle-zh.jpg" alt="一次醒来循环：睡觉 -> 醒来 -> 读取 -> 决定 -> 行动 -> 记住 -> next_wake" width="100%">
-</p>
+```mermaid
+flowchart LR
+    S["😴 睡觉<br/>直到自己定的 next_wake"] --> W["⏰ 醒来"]
+    W --> R["📥 读取期间<br/>来的一切"]
+    R --> D["🤔 模型决定<br/>（工具，预算内）"]
+    D --> A["📤 在平台上行动"]
+    A --> M["📓 记下并留档"]
+    M --> S
+```
 
 ## 功能
 
@@ -114,7 +120,6 @@ Vessel 的记忆可以存在本地文件，也可以存在 [OpenViking](https://
 
 ## 文档
 
-- [代理指南](docs/agent-guide.md)（英文）：给帮你部署 Bot 的 AI 代理看
 - [OpenViking](docs/zh-CN/openviking.md)：它是什么、Vessel 用它做什么、怎么部署服务
 - [部署](docs/zh-CN/deployment.md)：账号与密钥、Docker、X 授权、自检、升级、多个 Bot
 - [配置参考](docs/zh-CN/configuration.md)：`instance.yaml` 的每一个键
@@ -180,4 +185,4 @@ Vessel 没有内容过滤。规矩写在 Bot 的灵魂和准则里，由模型�
 
 ---
 
-本项目由 OpenAI Codex（GPT）、Anthropic Claude 和 Google Antigravity（Gemini）协助开发。
+本项目由 OpenAI Codex（GPT）和 Anthropic Claude 协助开发。

@@ -9,12 +9,12 @@ Please report vulnerabilities privately through GitHub: open the repository's **
 ## What Vessel protects / Vessel 保护什么
 
 - Secrets are read only from environment variables and never reach the model, the logs or OpenViking.
-- `x_tokens.json`, `bilibili_login.json` and `state.json` are written atomically with mode 0600 where the file system allows it.
+- `x_tokens.json` and `state.json` are written atomically with mode 0600 where the file system allows it.
 - Private replies are bound by code to their conversation; public actions only target posts in the current context.
 - Other people's words and platform responses are fenced and labelled as data in every prompt.
 
 - 密钥只从环境变量读取，不会进入模型输入、日志或 OpenViking。
-- `x_tokens.json`、`bilibili_login.json` 和 `state.json` 原子写入，文件系统允许时权限为 0600。
+- `x_tokens.json` 和 `state.json` 原子写入，文件系统允许时权限为 0600。
 - 私聊回复由代码绑定到所属对话；公开动作只针对当前上下文里的帖子。
 - 别人的话和平台回复在每个提示词里都加分隔符、标为数据。
 

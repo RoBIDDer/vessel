@@ -16,8 +16,8 @@ This page is written for an AI coding agent (Claude Code, Codex or similar) that
 
 Collect, in one message:
 
-- **Mode:** *local directory mode* (quickest, no extra server) or *OpenViking mode* (full features: conversation archive, state mirror, dreaming). For OpenViking mode they need a running [OpenViking](en/openviking.md) server and a user key whose root holds this bot only.
-- **Model:** vendor (`openai`, `xai`, `anthropic`, `google`, or any OpenAI-compatible endpoint), model name and token prices. The protocol is chosen from the vendor; see the configuration reference.
+- **Mode:** *local directory mode* (quickest, no extra server) or *OpenViking mode* (full features: conversation archive, state mirror, dreaming). For OpenViking mode they need a running [OpenViking](openviking.md) server and a user key whose root holds this bot only.
+- **Model:** vendor (`openai`, `xai`, `anthropic`, `gemini`, or any OpenAI-compatible endpoint), model name and token prices. The protocol is chosen from the vendor; see the configuration reference.
 - **Platform:** X, Telegram, Bilibili (read-only), or any combination (Bilibili writing and TikTok are on the [roadmap](../ROADMAP.md)). Telegram needs a bot the person makes with @BotFather; see [Telegram](en/deployment.md#telegram). Bilibili needs one dedicated Bilibili account per bot (signed in by QR code via `bilibili-auth login`; no env secrets). X needs a developer app on the pay-per-use plan with OAuth 2.0, type "Web App / Automated App or Bot", callback `http://127.0.0.1:8765/callback`, and a bot account marked as automated.
 - **Monthly allowance** in USD, timezone, the owner's numeric user ID on each platform.
 - **Bot name** (used for the folder, compose project name and instance name).
@@ -43,7 +43,7 @@ Expect all tests to pass and one wake of a fake bot on a fake platform to finish
 1. Create `mybot/` somewhere outside the checkout.
 2. Copy `deploy/compose.example.yaml` to `mybot/compose.yaml` and `deploy/secrets.env.example` to `mybot/secrets.env`.
 3. In `compose.yaml` set the project `name`, `build.context` (path to the checkout), the image tag (the version in `pyproject.toml`) and, in OpenViking mode, `VESSEL_INSTANCE_URI` (ends with `/`, under `resources/`).
-4. Copy `instances/example/` to `mybot/instance/` and edit `instance.yaml` for the chosen model, platform (`kind: x`, `kind: telegram`, and/or `kind: bilibili`), owner, timezone and budget. Every key is described in the [configuration reference](en/configuration.md). The `*_env` keys name environment variables; the values go only in `secrets.env`.
+4. Copy `instances/example/` to `mybot/instance/` and edit `instance.yaml` for the chosen model, platform (`kind: x` and/or `kind: telegram`), owner, timezone and budget. Every key is described in the [configuration reference](en/configuration.md). The `*_env` keys name environment variables; the values go only in `secrets.env`.
 5. Help the person write `soul.md` (their words, read-only to the bot), and draft `persona.md` and `conduct.md` with them.
 6. Ask the person to fill in `secrets.env` and tell you when done.
 
@@ -61,11 +61,9 @@ docker compose run --rm -v "$PWD/instance:/instance:ro" bot python -m vessel ins
 
 In local directory mode, change the compose `command` as shown at the bottom of `compose.example.yaml` instead.
 
-## 5. Authorize platforms (person's step)
+## 5. Authorize X (person's step)
 
-Skip the X commands if the bot is not on X. For Telegram the person creates the bot and puts its token in `secrets.env` themself.
-
-For **X**:
+Skip this if the bot is only on Telegram. For Telegram the person creates the bot and puts its token in `secrets.env` themself.
 
 ```sh
 docker compose run --rm bot python -m vessel x-auth init --data /data
@@ -78,14 +76,6 @@ docker compose run --rm bot python -m vessel x-auth paste --data /data
 ```
 
 and let them paste the address at the prompt. Verify with `x-auth status`. For private messages, the person runs `x-chat unlock` themself (see the deployment guide); never retry it.
-
-For **Bilibili (read-only)** (optional — unauthenticated search, popular, video details and covers still work without logging in, while subtitles and full comment pages need a login):
-
-```sh
-docker compose run --rm bot python -m vessel bilibili-auth login --data /data
-```
-
-Let the person scan the terminal QR code with the bot's own dedicated Bilibili account and verify with `bilibili-auth status`.
 
 ## 6. Check, then dry run
 

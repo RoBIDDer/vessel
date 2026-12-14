@@ -37,6 +37,15 @@ def post_media(item: Json) -> list[Json]:
             for key in item.get("attachments", {}).get("media_keys", [])]
 
 
+def preview_url(url: str) -> str:
+    parts = urlsplit(url)
+    query = dict(parse_qsl(parts.query, keep_blank_values=True))
+    extension = re.search(r"\.(jpg|png|webp)$", parts.path, re.IGNORECASE)
+    file_format = extension[1].lower() if extension else query.get("format", "jpg")
+    query.update(format=file_format, name="small")
+    return urlunsplit((parts.scheme, parts.netloc, parts.path, urlencode(query), parts.fragment))
+
+
 def checked_image(data: bytes) -> str:
     try:
         return common_checked_image(data)
@@ -239,12 +248,7 @@ class XAdapter:
         if not isinstance(url, str) or not url.startswith("https://pbs.twimg.com/"):
             raise XError(400, "Image address must be on pbs.twimg.com", cost_usd=0)
         if not original:
-            parts = urlsplit(url)
-            query = dict(parse_qsl(parts.query, keep_blank_values=True))
-            extension = re.search(r"\.(jpg|png|webp)$", parts.path, re.IGNORECASE)
-            file_format = extension[1].lower() if extension else query.get("format", "jpg")
-            query.update(format=file_format, name="small")
-            url = urlunsplit((parts.scheme, parts.netloc, parts.path, urlencode(query), parts.fragment))
+            url = preview_url(url)
         try:
             response = self.auth.transport.request("GET", url, {}, None, self.settings.get("timeout_seconds", 30))
         except TransportError:

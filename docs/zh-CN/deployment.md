@@ -22,7 +22,6 @@ OpenViking 模式功能最全。本地目录模式适合先试用。
 - **模型**：API 密钥，以及该模型的单价。
 - **X**：按量付费的开发者应用，开启 OAuth 2.0，类型选「Web App / Automated App or Bot」，回调地址填 `http://127.0.0.1:8765/callback`（或你配置的 `redirect_uri`）。在 X 设置里把 Bot 账号标为自动化账号。多个 Bot 可以共用一个开发者应用，各自用自己的账号授权。
 - **Telegram**：用 [@BotFather](https://t.me/BotFather) 建一个机器人（见 [Telegram](#telegram)）。
-- **Bilibili（只读，可选）**：为每个 Bot 准备各自独立的专用 B 站账号用于扫码登录（无需密钥；见 [Bilibili（只读）](#bilibili只读)）。
 - **OpenViking**（OpenViking 模式）：一个用户和 API 密钥，它的根目录只给这个 Bot 用。要做梦的话，在账户上开启记忆提炼。
 - **画图模型**（可选）：`images.models` 里各家厂商的 API 密钥。
 

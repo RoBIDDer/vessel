@@ -173,7 +173,6 @@ All memory lives under one root (a local folder or an OpenViking directory):
 | `public/` | things that can be said anywhere |
 | `private/` | the owner's private affairs |
 | `users/<platform>-<id>/` | things about one person that they would not want shared |
-| `groups/<platform>-<id>/` | things said in or about a group chat |
 | `*/daily/`, `weekly/`, `monthly/`, `yearly/` | summaries the bot writes when reminded |
 | `public/persona_growth.md`, `public/conduct.md` | the bot's own view of itself and its own rules |
 | `public/milestones.md`, `private/milestones.md` | important events, kept by the bot |

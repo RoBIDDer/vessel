@@ -24,8 +24,10 @@ def build_adapter(name: str, settings: Json, data_dir: Path, transport: Transpor
         settings = adapter_config(name, settings)
         return TelegramAdapter(settings, data_dir, resolve_secret(settings["token_env"]), transport)
     if settings["kind"] == "x" and name == "x":
-        from vessel.adapters.x import XAdapter
+        from vessel.adapters.x import XAdapter, XBrowserAdapter
 
+        if settings.get("mode", "api") == "browser":
+            return XBrowserAdapter(adapter_config(name, settings), transport=transport)
         return XAdapter(settings, data_dir, resolve_secret(settings["client_id_env"]),
                         resolve_secret(settings["client_secret_env"]), transport)
     raise ValueError("Unsupported adapter kind or platform name")
