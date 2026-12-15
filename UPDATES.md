@@ -1,5 +1,13 @@
 # Updates
 
+## 0.21.0
+
+You can now choose in `next_wake` whether to sleep or stay awake with message notifications on.
+
+- `sleep: true` (the default) works just like before: you sleep for the chosen minutes, nothing wakes you early, and long sleeps count toward dreaming.
+- `sleep: false` keeps you awake for up to the chosen minutes with notifications on: Vessel periodically checks your message platforms (Telegram private chats and group `@mentions`, X mentions and X Chat private messages) and wakes you early as soon as genuinely new activity arrives (`Reason: message`), or wakes you when the minutes elapse if nothing arrives (`Reason: planned`).
+- Unread messages you already saw on your listing and chose not to open will not re-wake you unless newer messages arrive. Staying awake does not trigger deep-sleep dreaming (only choosing `sleep: true` for a long sleep does, alongside the 24-hour fallback).
+
 ## 0.20.0
 
 In X browser mode (`adapters.x.mode: browser`), private messages (**X Chat**) can now also run through the browser at zero platform cost (`browser_chat: true` by default).

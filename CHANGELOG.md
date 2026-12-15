@@ -4,6 +4,22 @@ Configuration changes that need action are marked **Config**. What the bot itsel
 
 需要你改配置的变化标为 **配置**。升级后告诉 Bot 本身的内容见 [UPDATES.md](UPDATES.md)。
 
+## 0.21.0 — 2026-12-14
+
+### English
+
+- **Bot-chosen sleep vs. awake watch mode (`next_wake(minutes, sleep=true|false, note)`)**: the bot can now choose whether to sleep or stay awake with notifications on for the next period. With `sleep: true` (default), behavior is unchanged — nothing wakes it early. With `sleep: false`, Vessel periodically watches all message-capable platforms (Telegram DMs and group `@mentions`, X mentions and X Chat DMs; read-only platforms like Bilibili are skipped) and wakes the bot early (`Reason: message`, listing the triggering platforms) as soon as new activity arrives, or wakes it at the scheduled deadline (`Reason: planned`) if nothing arrives.
+- **Anti-loop activity baseline & poll deduplication**: when an awake plan finishes a wake (after all private and group sessions), Vessel persists a body-free baseline snapshot (IDs, counts, timestamps, and opaque SHA-256 preview digests for browser X Chat). Only genuinely new arrivals wake the bot — ignored old unreads, ordinary non-mention group chat, or aged-out group mentions never cause false wakes. Triggered platforms are not double-polled inside the immediate wake, while unchecked platforms are still polled for a complete view. Browser X Chat preserves `newest_at` when a DOM row lacks `<time>` and its preview digest has not changed.
+- **Dreaming gate**: staying awake (`sleep: false`) does not trigger deep-sleep dreaming regardless of duration; deep-sleep dreaming still requires choosing `sleep: true` for at least `dream.deep_sleep_minutes` (default 180 min), while the `dream.max_gap_hours` (default 24 h) safety net remains active.
+- **Config** (optional): added per-platform `watch_minutes` (`(0, 720]`) on `adapters.telegram` (default `1`) and `adapters.x` (API, browser, and hybrid modes, default `10`).
+
+### 中文
+
+- **Bot 自主选择睡觉或清醒值守（`next_wake(minutes, sleep=true|false, note)`）**：Bot 现在可以自己决定下一段时间要睡觉还是保持清醒开着消息通知。`sleep: true`（默认）与此前完全一致，期间不提前唤醒；`sleep: false` 时程序按间隔检查所有支持入站消息的平台（Telegram 私聊与群 `@`、X 提及与 X Chat 私信，自动跳过只读的 B 站），一检测到新消息就立刻提前唤醒（`Reason: message` 并标明触发平台），若整段无新消息则在到点时按 `planned` 唤醒。
+- **防死循环基线与轮询去重**：清醒计划在整轮醒来（含私聊、群聊子会话）结束后持久化一份不含正文的元数据基线（仅含 ID、未读数、时间戳及浏览器 X Chat 预览 SHA-256 摘要），只有之后新到达的消息才会唤醒；Bot 故意没打开的旧未读、群里普通闲聊或过期裁剪均不会反复误唤醒。触发提前唤醒时跳过本轮刚查过平台的重复轮询，同时仍轮询其余未查平台以保证完整视图；浏览器 X Chat 在缺少 `<time>` 且预览摘要未变时保留原时间戳。
+- **深睡做梦判定**：选择 `sleep: false` 保持清醒时不会触发深睡做梦；只有选择 `sleep: true` 且时长 ≥ `dream.deep_sleep_minutes`（默认 180 分钟）才算深睡，同时保留 `dream.max_gap_hours`（默认 24 小时）保底机制。
+- **配置**（可选）：为 `adapters.telegram`（默认 `1`）和 `adapters.x`（API、浏览器及混合模式，默认 `10`）新增 `watch_minutes`（范围 `(0, 720]`）控制清醒模式下的消息检测间隔。
+
 ## 0.20.0 — 2026-12-13
 
 ### English

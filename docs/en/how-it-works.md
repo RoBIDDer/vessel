@@ -14,7 +14,7 @@ Vessel gives a language model a body: it wakes up, looks at what happened, and a
 6. **Group chats** — only with [Telegram groups](deployment.md#telegram-groups). The main session lists the groups where someone called the bot (how many times, when; no content). `telegram_group_open` opens one, choosing how many calls to look at and how many messages around each; the group then gets its own session after the private ones. There, `telegram_group_read` reads further around a call and `telegram_group_reply` answers under it. A group session does not show anything from the bot's private conversations.
 7. **Sleep** — memory writes are pushed to OpenViking, conversations are stored in OpenViking sessions, the state is mirrored. If the planned sleep is long enough, the bot dreams.
 
-The bot plans its own rhythm with `next_wake`: how many minutes to sleep, and an optional note to itself. Asleep means asleep: no mention or private message wakes it early, not even the owner's. The code checks nothing on X while the bot sleeps; on Telegram it only collects messages into a local inbox, because Telegram discards messages after 24 hours. When the time comes it wakes, everything is polled, and it sees whatever arrived in the meantime. A plan survives restarts. Without a plan the default interval applies.
+The bot plans its own rhythm with `next_wake`: how many minutes until the next check-in, whether to sleep (`sleep: true`, default) or stay awake watching for messages (`sleep: false`), and an optional note to itself. When asleep, no mention or private message wakes it early, not even the owner's — the code checks nothing on X, and on Telegram it only collects messages into a local inbox so they do not expire after 24 hours. When awake (`sleep: false`), Vessel periodically checks message platforms at each platform's `watch_minutes` (default 1 minute on Telegram, 10 minutes on X; read-only platforms like Bilibili are skipped) and wakes the bot early (`Reason: message`) as soon as new mentions, private messages, or group `@mentions` arrive beyond the wake's saved baseline — or wakes it on time (`Reason: planned`) if none do. A plan survives restarts. Without a plan the default interval applies.
 
 ## What the model sees
 
@@ -66,7 +66,7 @@ Record important events in public/milestones.md and private/milestones.md; you m
 public/ is for things that can be said anywhere. private/ is for your owner's private affairs and things suitable only in front of your owner. users/<platform>-<id>/ is for things about a person that they do not want shared. Code does not block reading or writing these folders in any session; you judge what can be said where.
 Each folder may contain daily/YYYY-MM-DD.md, weekly/YYYY-wNN.md, monthly/YYYY-MM.md and yearly/YYYY.md; higher-level summaries should be shorter.
 Public actions may only target post IDs present in this round's context.
-Use next_wake to arrange your next wake; without a plan the default interval applies.
+Use next_wake to choose whether to sleep or stay awake watching for messages. Without a plan the default interval applies.
 The main session does not automatically receive private message bodies.
 Relevant public/ summaries automatically appear in ## Memory.
 raw/ records are automatically archived by code and read-only; you may read and search them. public/soul.md is also read-only.
@@ -206,7 +206,7 @@ With image models configured, the bot can draw. It sees each drawing before deci
 
 ## Dreaming
 
-In OpenViking mode with `dream.enabled`, after a long enough sleep the bot dreams:
+In OpenViking mode with `dream.enabled`, after a long enough sleep (`sleep: true`, or the 24-hour fallback) the bot dreams:
 
 - **Impressions** — each person's conversations are submitted to OpenViking's memory extraction, which builds a profile and memories per person.
 - **Habits** — the bot's own model reviews recent experiences from all sessions and adjusts a list of habits (one sentence each, strength 1–5), and decides its recall rules: which habit categories and how many impressions and stickers come to mind in each kind of scene.

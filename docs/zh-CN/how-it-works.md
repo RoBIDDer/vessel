@@ -14,7 +14,7 @@ Vessel 给大模型一副身体：它会醒来，看看发生了什么，只能�
 6. **群聊**：配置了 [Telegram 群聊](deployment.md#telegram-群聊)才有。主会话列出有人叫它的群（几次、什么时候；不含内容）。用 `telegram_group_open` 打开，自己定看几次、每次前后各看几条；这个群随后有自己的会话，排在私聊之后。在那里用 `telegram_group_read` 看更多前后文，用 `telegram_group_reply` 回复在那条消息下面。群会话里不会出现 Bot 私聊的内容。
 7. **入睡**：记忆写入推送到 OpenViking，对话存进 OpenViking 会话，状态做镜像。安排的睡眠够长就做梦。
 
-Bot 用 `next_wake` 安排自己的作息：睡多少分钟，可以给自己留一句备注。睡着就是睡着：提及和私信都不会提前叫醒它，主人的也不会。睡着期间代码不查 X；Telegram 只把信收进本机收件箱，因为 Telegram 超过 24 小时就不留了。到了时间它才醒，醒来轮询全部流，这期间来的东西都能看到。安排在重启后依然有效。没有安排就按默认间隔。
+Bot 用 `next_wake` 安排自己的作息：多少分钟后再次醒来、期间要睡觉（`sleep: true`，默认）还是保持清醒开着消息通知（`sleep: false`），并可以给自己留一句备注。选择睡觉时，提及、私信和群 `@` 都不会提前叫醒它，主人的也不会；睡着期间代码不查 X，Telegram 只把信收进本机收件箱以免超过 24 小时丢失。选择清醒（`sleep: false`）时，程序按各平台的 `watch_minutes`（Telegram 默认 1 分钟、X 默认 10 分钟，只读的 B 站跳过）检测新消息，一检测到本轮基线之后新到达的提及、私信或群 `@` 就立刻提前唤醒（`Reason: message`），若整段无新消息则到点按 `planned` 唤醒。安排在重启后依然有效。没有安排就按默认间隔。
 
 ## 模型看到什么
 
@@ -66,7 +66,7 @@ Record important events in public/milestones.md and private/milestones.md; you m
 public/ is for things that can be said anywhere. private/ is for your owner's private affairs and things suitable only in front of your owner. users/<platform>-<id>/ is for things about a person that they do not want shared. Code does not block reading or writing these folders in any session; you judge what can be said where.
 Each folder may contain daily/YYYY-MM-DD.md, weekly/YYYY-wNN.md, monthly/YYYY-MM.md and yearly/YYYY.md; higher-level summaries should be shorter.
 Public actions may only target post IDs present in this round's context.
-Use next_wake to arrange your next wake; without a plan the default interval applies.
+Use next_wake to choose whether to sleep or stay awake watching for messages. Without a plan the default interval applies.
 The main session does not automatically receive private message bodies.
 Relevant public/ summaries automatically appear in ## Memory.
 raw/ records are automatically archived by code and read-only; you may read and search them. public/soul.md is also read-only.
@@ -206,7 +206,7 @@ You start each session with low thinking. Your thinking levels, from quickest to
 
 ## 做梦
 
-OpenViking 模式下开启 `dream.enabled` 后，睡得够久 Bot 就会做梦：
+OpenViking 模式下开启 `dream.enabled` 后，选择睡觉（`sleep: true`）且睡得够久（或距上次满 24 小时保底）Bot 就会做梦：
 
 - **印象**：每个人的对话提交给 OpenViking 的记忆提炼，为每个人形成画像和记忆。
 - **习惯**：Bot 自己的模型回顾所有会话的近期经历，调整一份习惯清单（每条一句话，强度 1–5），并决定浮现规则：各种场景下浮现哪些类别的习惯、多少条印象和表情包。

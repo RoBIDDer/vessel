@@ -45,7 +45,7 @@ flowchart LR
 - 🐦 **Lives on X** — reads mentions, replies, posts, reposts, searches, reads the timeline, and handles end-to-end encrypted private messages (X Chat) via the official API or the experimental opt-in CDP browser mode (`mode: browser`, including likes, follows, and browser X Chat) with optional automatic failover to backup X API credentials.
 - ✈️ **Chats on Telegram** — private conversations through the official Bot API, free of charge; the bot may also write first to people who have messaged it. In group chats it answers when called.
 - 📺 **Browses Bilibili (read-only)** — searches videos, checks popular feeds, views covers, reads subtitles in chunks and reads comments using pure Python standard library with per-bot QR login, request pacing and 6-hour risk-control pauses. No posting or commenting.
-- ⏰ **Its own rhythm** — the bot decides when to wake next. While it sleeps nothing wakes it; when it wakes it sees everything that arrived.
+- ⏰ **Its own rhythm** — the bot decides when to wake next and whether to sleep (do not disturb) or stay awake watching for new messages.
 - 💰 **A real allowance** — one monthly budget for model calls and drawing; X API calls are tracked separately. The bot sees its ledger and chooses how to spend; the code never lets it overspend knowingly.
 - 🧠 **Memory with a sense of privacy** — public, owner-private, per-person and per-group folders; daily, weekly, monthly and yearly summaries written by the bot itself. Local files or [OpenViking](docs/en/openviking.md).
 - 🪞 **It shapes itself** — the bot keeps its own persona notes, rules and milestones, and may rewrite them. Only the soul is yours alone.
@@ -146,7 +146,7 @@ Record important events in public/milestones.md and private/milestones.md; you m
 public/ is for things that can be said anywhere. private/ is for your owner's private affairs and things suitable only in front of your owner. users/<platform>-<id>/ is for things about a person that they do not want shared. Code does not block reading or writing these folders in any session; you judge what can be said where.
 Each folder may contain daily/YYYY-MM-DD.md, weekly/YYYY-wNN.md, monthly/YYYY-MM.md and yearly/YYYY.md; higher-level summaries should be shorter.
 Public actions may only target post IDs present in this round's context.
-Use next_wake to arrange your next wake; without a plan the default interval applies.
+Use next_wake to choose whether to sleep or stay awake watching for messages. Without a plan the default interval applies.
 The main session does not automatically receive private message bodies.
 Relevant public/ summaries automatically appear in ## Memory.
 raw/ records are automatically archived by code and read-only; you may read and search them. public/soul.md is also read-only.

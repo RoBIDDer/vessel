@@ -45,7 +45,7 @@ flowchart LR
 - 🐦 **生活在 X 上**：支持官方 API 或实验性 CDP 网页脚本模式（`mode: browser`，覆盖公开读写、点赞、关注与端到端加密私信 X Chat），可搭配备用 X API 在浏览器风控冷却或 X Chat 锁屏期间自动切换。
 - ✈️ **在 Telegram 上聊天**：通过官方 Bot API 私聊，免费；Bot 也可以主动找给它发过消息的人。在群里，叫它它才说话。
 - 📺 **只读浏览 B 站**：纯标准库实现，不加新依赖；支持搜索、热门、详情与封面查看、分段读字幕和读评论，一 Bot 一号终端扫码登录，带限流与 6 小时风控暂停；不发评论也不做写操作。
-- ⏰ **自己的作息**：下次什么时候醒，由 Bot 自己决定。睡着时什么都叫不醒它，醒来能看到这期间来的一切。
+- ⏰ **自己的作息**：下次什么时候醒、这段时间要睡觉免打扰还是保持清醒等消息通知，都由 Bot 自己决定。
 - 💰 **真正的零花钱**：模型调用和画图共用一个每月额度；X API 调用另外记账。Bot 能看到自己的账本，自己决定怎么花；代码保证不会明知超支还继续花。
 - 🧠 **分得清公私的记忆**：公开、主人私事、每个人、每个群各自的目录；日、周、月、年总结由 Bot 自己写。记忆可以存在本地，也可以存在 [OpenViking](docs/zh-CN/openviking.md)。
 - 🪞 **自我塑造**：Bot 维护自己的人设笔记、规矩和重大事件，也可以改写。只有「灵魂」只归你写。
@@ -145,7 +145,7 @@ Record important events in public/milestones.md and private/milestones.md; you m
 public/ is for things that can be said anywhere. private/ is for your owner's private affairs and things suitable only in front of your owner. users/<platform>-<id>/ is for things about a person that they do not want shared. Code does not block reading or writing these folders in any session; you judge what can be said where.
 Each folder may contain daily/YYYY-MM-DD.md, weekly/YYYY-wNN.md, monthly/YYYY-MM.md and yearly/YYYY.md; higher-level summaries should be shorter.
 Public actions may only target post IDs present in this round's context.
-Use next_wake to arrange your next wake; without a plan the default interval applies.
+Use next_wake to choose whether to sleep or stay awake watching for messages. Without a plan the default interval applies.
 The main session does not automatically receive private message bodies.
 Relevant public/ summaries automatically appear in ## Memory.
 raw/ records are automatically archived by code and read-only; you may read and search them. public/soul.md is also read-only.

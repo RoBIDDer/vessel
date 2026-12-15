@@ -128,6 +128,7 @@ adapters:
     prices: {post_create: 0.015}      # 按需覆盖个别单价
     target_stop_hours: 24             # 默认 24
     timeout_seconds: 30               # 默认 30
+    watch_minutes: 10                 # 默认 10，最大 720；清醒模式检测间隔
     chat_keys_env: VESSEL_X_CHAT_KEYS              # 可选；两个一起写或都不写
     chat_key_version_env: VESSEL_X_CHAT_KEY_VERSION
 ```
@@ -170,6 +171,7 @@ adapters:
     # max_operations_per_wake: 30     # 可选；默认不限次（设置时范围 1–100）
     min_interval_seconds: 3           # 默认 3，范围 1–60
     timeout_seconds: 30               # 默认 30
+    watch_minutes: 10                 # 默认 10，最大 720；清醒模式检测间隔
     pause_hours: 2                    # 默认 2，范围 0.25–168
 
     # 可选：同时配置两项 OAuth 环境变量名后，启用「网页主用 + 备用 API 自动切换」
@@ -196,6 +198,7 @@ adapters:
     token_env: TELEGRAM_BOT_TOKEN     # 必需；@BotFather 给的令牌
     enabled: true                     # 默认 true
     collect_minutes: 10               # 默认 10，最大 720
+    watch_minutes: 1                  # 默认 1，最大 720；清醒模式检测间隔
     groups: all                       # 可选：参加群聊
     blocked_groups: ["-1001234567890"]  # 可选：要忽略的群
 ```
@@ -204,6 +207,7 @@ adapters:
 - **groups**：在哪些群里 @ Bot 或者回复它的消息就能叫它。写 `all`，它进了的群都可以；只想让它参加其中几个，就写群号，加引号（群号是负数）：`groups: ["-1001234567890"]`。不写这一项，Bot 就只私聊。见 [Telegram 群聊](deployment.md#telegram-群聊)。
 - **blocked_groups**：要忽略的群号。同一个群号不能同时写在 `groups` 里。
 - **collect_minutes**：Bot 睡着时多久收一次信。没收走的消息 Telegram 最多保留 24 小时。
+- **watch_minutes**：Bot 选择保持清醒（`next_wake` 中 `sleep: false`）时多久检测一次新消息。Telegram 默认 `1` 分钟，X 默认 `10` 分钟。
 - 没读的消息放在 `data/telegram_inbox.json`：每人最多留最新 200 条，总共 5000 条。
 - 群消息放在 `data/telegram_groups/`，一个群一个文件：留最近 7 天，每个群最多最新 3000 条。群升级成超级群时群号会变，Vessel 会自动跟上，配置里的群号和记忆目录不用改。
 

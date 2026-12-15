@@ -128,6 +128,7 @@ adapters:
     prices: {post_create: 0.015}      # override individual prices
     target_stop_hours: 24             # default 24
     timeout_seconds: 30               # default 30
+    watch_minutes: 10                 # default 10, at most 720; awake-mode check interval
     chat_keys_env: VESSEL_X_CHAT_KEYS              # optional; both or neither
     chat_key_version_env: VESSEL_X_CHAT_KEY_VERSION
 ```
@@ -170,6 +171,7 @@ adapters:
     # max_operations_per_wake: 30     # optional; default unlimited (1–100 if set)
     min_interval_seconds: 3           # default 3, range 1–60
     timeout_seconds: 30               # default 30
+    watch_minutes: 10                 # default 10, at most 720; awake-mode check interval
     pause_hours: 2                    # default 2, range 0.25–168
 
     # Optional: configure both OAuth env vars to enable automatic failover to backup X API
@@ -196,6 +198,7 @@ adapters:
     token_env: TELEGRAM_BOT_TOKEN     # required; the token from @BotFather
     enabled: true                     # default true
     collect_minutes: 10               # default 10, at most 720
+    watch_minutes: 1                  # default 1, at most 720; awake-mode check interval
     groups: all                       # optional: take part in group chats
     blocked_groups: ["-1001234567890"]  # optional: groups to ignore
 ```
@@ -204,6 +207,7 @@ adapters:
 - **groups** — where people can call the bot by mentioning it or replying to it. `all` means every group the bot is in. To allow only some, write their IDs, quoted (they are negative): `groups: ["-1001234567890"]`. Without this key the bot only chats in private. See [Telegram groups](deployment.md#telegram-groups).
 - **blocked_groups** — IDs of groups to ignore. An ID cannot be both here and in `groups`.
 - **collect_minutes** — how often mail is collected while the bot sleeps. Telegram keeps uncollected messages for at most 24 hours.
+- **watch_minutes** — how often Vessel checks for new messages when the bot chooses to stay awake (`next_wake` with `sleep: false`). Defaults to `1` minute on Telegram and `10` minutes on X.
 - Unread messages wait in `data/telegram_inbox.json`: at most the newest 200 per person and 5000 in all.
 - Group messages wait in `data/telegram_groups/`, one file per group: the last 7 days, at most the newest 3000 per group. When a group is upgraded to a supergroup its ID changes; Vessel follows along, and the configured ID and memory folder stay valid.
 
