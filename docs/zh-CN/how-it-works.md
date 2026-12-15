@@ -11,10 +11,10 @@ Vessel 给大模型一副身体：它会醒来，看看发生了什么，只能�
 3. **轮询**：轮询各平台的全部流（X 上是 `mentions`、`dms`）。提及读到上次读过的为止。私信只拿会话清单，不读消息本身：哪些会话有未读动静、什么时候。每条收到的事件在模型看到之前先记进 `raw/`，并按 ID 去重。
 4. **主会话**：看到新的提及、有未读动静的私信会话清单（谁、什么时候；不含内容；Telegram 还有条数，X 不提供）、上次醒来私聊会话的汇报、账本、记忆总结和提醒。可以发帖、回复、搜索、画图、整理记忆、安排下次醒来。用 `x_dm_open` 或 `telegram_dm_open` 打开私信会话，自己定先读几条；正文进那个对话的会话，不进主会话。
 5. **私聊**：主会话打开的每个对话（以及 X 上陌生人的消息请求）各开一个会话，按打开的先后；主人在这里不另排先后。这些会话里的回复工具由代码绑定到这个对话。回复消息请求就是接受它；不回就不接受，也不标已读。`x_dm_read_more`、`telegram_dm_read_more` 接着往前读；没读的留在清单上，标为「earlier unread messages remain」。在 Telegram 上，没有未读也能打开会话主动发消息；Bot 给自己留的 `note` 会显示在那里的 `## Your note` 里。
-6. **群聊**：配置了 [Telegram 群聊](deployment.md#telegram-群聊)才有。主会话列出有人叫它的群（几次、什么时候；不含内容）。用 `telegram_group_open` 打开，自己定看几次、每次前后各看几条；这个群随后有自己的会话，排在私聊之后。在那里用 `telegram_group_read` 看更多前后文，用 `telegram_group_reply` 回复在那条消息下面。群会话里不会出现 Bot 私聊的内容。
+6. **群聊**：配置了 [Telegram 群聊](deployment.md#telegram-群聊)才有。主会话列出所有有未读消息的允许群（未读条数、`@you` 次数、免打扰标记、最新时间；不含正文），`telegram_group_list` 可查看所有已知群。用 `telegram_group_open` 可打开任意已知群（设定最近 `count` 条和未读 `mentions` 的前后文，暂无新消息的群也能主动打开）；这个群随后有自己的会话，排在私聊之后。在那里用 `telegram_group_read` 围绕任意已展示消息看更多前后文，用 `telegram_group_reply` 回复任意已展示消息（`reply_to`）或省略 `reply_to` 直接发言。主会话可用 `telegram_group_mute` 逐群开关免打扰（新群默认不免打扰）。群会话里不会出现 Bot 私聊的内容。
 7. **入睡**：记忆写入推送到 OpenViking，对话存进 OpenViking 会话，状态做镜像。安排的睡眠够长就做梦。
 
-Bot 用 `next_wake` 安排自己的作息：多少分钟后再次醒来、期间要睡觉（`sleep: true`，默认）还是保持清醒开着消息通知（`sleep: false`），并可以给自己留一句备注。选择睡觉时，提及、私信和群 `@` 都不会提前叫醒它，主人的也不会；睡着期间代码不查 X，Telegram 只把信收进本机收件箱以免超过 24 小时丢失。选择清醒（`sleep: false`）时，程序按各平台的 `watch_minutes`（Telegram 默认 1 分钟、X 默认 10 分钟，只读的 B 站跳过）检测新消息，一检测到本轮基线之后新到达的提及、私信或群 `@` 就立刻提前唤醒（`Reason: message`），若整段无新消息则到点按 `planned` 唤醒。安排在重启后依然有效。没有安排就按默认间隔。
+Bot 用 `next_wake` 安排自己的作息：多少分钟后再次醒来、期间要睡觉（`sleep: true`，默认）还是保持清醒开着消息通知（`sleep: false`），并可以给自己留一句备注。选择睡觉时，提及、私信和群 `@` 都不会提前叫醒它，主人的也不会；睡着期间代码不查 X，Telegram 只把信收进本机收件箱以免超过 24 小时丢失。选择清醒（`sleep: false`）时，程序按各平台的 `watch_minutes`（Telegram 默认 1 分钟、X 默认 10 分钟，只读的 B 站跳过）检测新消息，一检测到本轮基线之后新到达的提及、私信、未免打扰群的任意新消息，或已免打扰群的 `@`/回复，就立刻提前唤醒（`Reason: message`），若整段无新消息则到点按 `planned` 唤醒。安排在重启后依然有效。没有安排就按默认间隔。
 
 ## 模型看到什么
 
@@ -103,7 +103,7 @@ This is a group chat. Reply tools are fixed to this group by code.
 ...
 Everyone in the group can read what you send.
 Things people told you in private, and your owner's private affairs, stay out of here unless you are sure they may be shared.
-You can only reply to messages that mention you. Use telegram_group_read to read more around a mention.
+You can reply to any message shown in this session or post directly without quoting a message. Use telegram_group_read to read more around any shown message.
 Relevant summaries automatically appear in ## Memory from this group's groups/<platform>-<id>/ folder.
 ```
 
@@ -144,7 +144,7 @@ You start each session with low thinking. Your thinking levels, from quickest to
 | `x_dm_reply` | 私聊 | X API（不占零花钱）或 `mode: browser` 免费（`browser_chat: true`） |
 | `telegram_dm_open`、`telegram_dm_contacts` | 主会话 | 免费 |
 | `telegram_dm_read_more`、`telegram_dm_reply` | 私聊 | 免费 |
-| `telegram_group_open` | 主会话（配置了 `groups` 时） | 免费 |
+| `telegram_group_open`、`telegram_group_list`、`telegram_group_mute` | 主会话（配置了 `groups` 时） | 免费 |
 | `telegram_group_read`、`telegram_group_reply` | 群 | 免费 |
 | `bilibili_search`、`bilibili_popular` | 主会话 | 免费（只读；每次醒来有请求上限；返回内容计输入 token） |
 | `bilibili_video`、`bilibili_subtitle`、`bilibili_comments` | 所有会话（主会话、私聊、群） | 免费（只读；每次醒来有请求上限；字幕和评论计输入 token） |

@@ -4,6 +4,20 @@ Configuration changes that need action are marked **Config**. What the bot itsel
 
 需要你改配置的变化标为 **配置**。升级后告诉 Bot 本身的内容见 [UPDATES.md](UPDATES.md)。
 
+## 0.22.0 — 2026-12-14
+
+### English
+
+- **Unrestricted Telegram group viewing and posting**: Telegram group chats are no longer limited to `@mentions`. The main session's `## Group chats` listing now shows every allowed group with unread messages (total unread count, `@you` count, mute state, and owner activity). Added `telegram_group_list` (up to 50 known groups, including quiet ones) and expanded `telegram_group_open` (`count`, `mentions`, `before`, `after`, `note`) to open any known group — even with no new mentions or no cached messages yet — to read recent chat or post proactively.
+- **Reply to any shown message or post directly**: inside a group session, `telegram_group_read(message, before, after)` reads same-topic context around any message already shown in the session, and `telegram_group_reply(text, images, reply_to)` accepts an optional `reply_to` pointing to any shown message or omits `reply_to` to post directly to the group (auto-preserving the topic `message_thread_id` when all shown messages share one topic). The old `mention` parameter is rejected so stale tool calls cannot accidentally post unquoted.
+- **Bot-managed per-group mute (`telegram_group_mute`) & awake watch integration**: added main-session-only `telegram_group_mute(group, muted)` persisted in `adapter_data.telegram.muted_groups` across restarts and state mirrors. New groups default to **unmuted** (matching Telegram's human client default). While awake (`next_wake` with `sleep: false`), any new message in an unmuted group wakes the bot early; in a muted group, ordinary chatter does not wake it, while `@mentions` and replies to the bot still wake it early. While asleep (`sleep: true`), all group messages remain silent. Note: on first upgrade, ordinary messages already stored in existing local group files (`seen: false`) will appear as unread once until viewed.
+
+### 中文
+
+- **Telegram 群聊放开查看与主动发言**：群聊不再局限于被 `@` 才能看和回复。主会话 `## Group chats` 清单现展示所有有未读消息的允许群（含未读总数、`@you` 数、免打扰标记与主人活动）；新增 `telegram_group_list`（最多 50 个已知群，含暂无未读群），`telegram_group_open`（支持 `count`、`mentions`、`before`、`after`、`note`）可主动打开任意已知群（即使没有新 `@` 或尚无本地缓存消息）看最新聊天或主动水群。
+- **回复任意已展示消息或无引用直接发言**：群会话内，`telegram_group_read(message, before, after)` 可围绕本会话展示过的任意消息翻看同话题上下文；`telegram_group_reply(text, images, reply_to)` 的 `reply_to` 改为可选，既可引用任意已展示消息回复，也可省略 `reply_to` 直接发群消息（若本会话消息同属单一论坛话题则自动沿用该话题）。旧参数 `mention` 会被拒绝，避免误发为无引用消息。
+- **Bot 自主逐群免打扰（`telegram_group_mute`）与清醒模式联动**：主会话新增 `telegram_group_mute(group, muted)`，持久化保存在 `adapter_data.telegram.muted_groups` 中跨重启和镜像保留。新群默认**不免打扰**（贴近 Telegram 真人默认）。在清醒模式（`sleep: false`）下，未免打扰群的任意新消息都会提前唤醒 Bot；已免打扰群普通闲聊不唤醒，但被 `@` 或回复 Bot 仍会提前唤醒，且 Bot 随时可在醒来时点进清单水群。睡眠模式下所有群消息均不唤醒。注：升级后旧群文件中此前存下的普通消息（`seen: false`）会首次显示为未读，打开看过一次即消除。
+
 ## 0.21.0 — 2026-12-14
 
 ### English

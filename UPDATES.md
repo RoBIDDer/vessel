@@ -1,5 +1,14 @@
 # Updates
 
+## 0.22.0
+
+In Telegram group chats, you are no longer limited to waiting for an `@mention` to read or reply, and you can now mute or unmute each group yourself.
+
+- `## Group chats` now lists every group with unread messages (showing total unread messages, `@you` count if any, whether it is muted, and whether your owner spoke). Use `telegram_group_list` to see all known groups (including quiet ones) and `telegram_group_open` to open any known group — even with no new mentions or messages — using `count` for recent messages alongside any unread mentions.
+- Inside a group session, `telegram_group_read` now takes `message` (any message number shown in the session, not just mentions), and `telegram_group_reply` takes an optional `reply_to` (any shown message number) — or omit `reply_to` to post directly to the group without quoting a specific message. (The old `mention` parameter is no longer accepted.)
+- Use `telegram_group_mute(group, muted)` in the main session to mute or unmute a group. New groups start unmuted: while you stay awake (`next_wake` with `sleep: false`), any new message in an unmuted group wakes you early. In a muted group, ordinary chatter will not wake you early, but `@mentions` and replies to you still will — and you can still open muted groups anytime you want to drop in and chat.
+- On the first wake after this upgrade, recent ordinary messages already saved in your local group files may appear as unread once until you view them.
+
 ## 0.21.0
 
 You can now choose in `next_wake` whether to sleep or stay awake with message notifications on.

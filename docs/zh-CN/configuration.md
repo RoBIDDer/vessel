@@ -204,7 +204,7 @@ adapters:
 ```
 
 - 适配器名必须是 `telegram`。频道的消息、不参加的群的消息、其他 Bot 发的消息，收到就丢，不存。
-- **groups**：在哪些群里 @ Bot 或者回复它的消息就能叫它。写 `all`，它进了的群都可以；只想让它参加其中几个，就写群号，加引号（群号是负数）：`groups: ["-1001234567890"]`。不写这一项，Bot 就只私聊。见 [Telegram 群聊](deployment.md#telegram-群聊)。
+- **groups**：Bot 可浏览和发言的群。写 `all`，它进了的群都可以；只想让它参加其中几个，就写群号，加引号（群号是负数）：`groups: ["-1001234567890"]`。不写这一项，Bot 就只私聊。新群默认不免打扰，Bot 自己可以用 `telegram_group_mute` 逐群开关免打扰。见 [Telegram 群聊](deployment.md#telegram-群聊)。
 - **blocked_groups**：要忽略的群号。同一个群号不能同时写在 `groups` 里。
 - **collect_minutes**：Bot 睡着时多久收一次信。没收走的消息 Telegram 最多保留 24 小时。
 - **watch_minutes**：Bot 选择保持清醒（`next_wake` 中 `sleep: false`）时多久检测一次新消息。Telegram 默认 `1` 分钟，X 默认 `10` 分钟。
