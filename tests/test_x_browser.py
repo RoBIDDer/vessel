@@ -68,11 +68,11 @@ def test_api_default_and_explicit_mode(tmp_path: Path, monkeypatch: pytest.Monke
 def test_browser_settings_and_factory_without_credentials(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     assert adapter_config("x", SETTINGS) == {
         **SETTINGS, "max_operations_per_wake": None, "min_interval_seconds": 3.0, "pause_hours": 2.0,
-        "allow_writes": True, "browser_chat": True,
+        "allow_writes": True, "browser_chat": True, "watch_minutes": 10.0,
         "timeout_seconds": 30.0, "enabled": True,
     }
     custom = {**SETTINGS, "enabled": False, "allow_writes": False, "browser_chat": False,
-              "timeout_seconds": 0.25, "pause_hours": 1.5,
+              "timeout_seconds": 0.25, "pause_hours": 1.5, "watch_minutes": 0.5,
               "max_operations_per_wake": 100, "min_interval_seconds": 60}
     assert adapter_config("x", custom) == custom
     with pytest.raises(ConfigError, match="X adapter name must be x"):
@@ -87,6 +87,7 @@ def test_browser_settings_and_factory_without_credentials(tmp_path: Path, monkey
     assert isinstance(bot.browser.driver, CdpDriver) and bot.browser.driver.cdp_url == SETTINGS["cdp_url"]
     assert bot.browser.max_operations_per_wake == 100 and bot.browser.min_interval_seconds == 60
     assert bot.pause_hours == 1.5 and bot.browser.timeout_seconds == 0.25
+    assert bot.watch_minutes == 0.5 and bot.private_fingerprints() == {}
     assert not bot.data and not transport.calls and not list(tmp_path.iterdir())
 
 
@@ -118,6 +119,7 @@ def test_cdp_rejects_unsafe_and_malformed_endpoints(url: object) -> None:
         "max_operations_per_wake": (0, 101, 1.5, True, "2"), "min_interval_seconds": (0.9, 60.1, True, "1"),
         "pause_hours": (0, 0.1, 169, False, float("nan")), "timeout_seconds": (-1, 0, False, float("inf")),
         "allow_writes": (None, 1, 0, "true"),
+        "watch_minutes": (None, True, "1", 0, -1, 720.1, float("nan"), float("inf")),
         "account_id": (1000002, True, "", "1x", " 123", "\u0661"), "enabled": (1, None),
     }.items() for value in invalid
 ] + [{key: "EXAMPLE_SETTING"} for key in (
@@ -131,7 +133,7 @@ def test_invalid_browser_settings(change: Json) -> None:
 
 def test_version_and_stdlib_browser_dependencies() -> None:
     metadata = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]
-    assert metadata["version"] == __version__ == "0.20.0"
+    assert metadata["version"] == __version__ == "0.21.0"
     assert all("playwright" not in name.lower() for name in metadata["dependencies"])
     assert "browser" not in metadata.get("optional-dependencies", {})
 

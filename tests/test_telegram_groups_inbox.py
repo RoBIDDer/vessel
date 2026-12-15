@@ -53,7 +53,7 @@ def test_without_groups_requests_tools_and_prompts_remain_identical(
     assert "groups" not in settings()
     for scope in (Scope("main"), Scope("dm", "telegram", PERSON, PERSON)):
         assert run.engine.sessions.tools(scope) == m16_legacy.legacy_tools(run.engine.sessions, scope)
-        assert system_prompt({}, scope, config) == m16_legacy.system_prompt({}, scope, config)
+        assert system_prompt({}, scope, config) == m16_legacy.with_wake_choice(m16_legacy.system_prompt({}, scope, config))
         args = (scope, NOW, config.zone, run.engine.budget.view(NOW), {}, [], [], [], [], [])
         assert user_prompt(*args, config=config) == m16_legacy.user_prompt(*args, config=config)
 

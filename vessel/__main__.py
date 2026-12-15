@@ -521,10 +521,21 @@ def run_loop(engine: Heartbeat, *, once: bool = False, clock: Callable[[], datet
     try:
         while not should_stop() and not engine.taken_over:
             now = clock()
-            engine.collect(now)
-            if now < wake.at:
-                sleep(min(60, (wake.at - now).total_seconds()))
-                continue
+            early = engine.watch(now, wake) if now < wake.at else None
+            if early is not None:
+                wake = early
+            else:
+                engine.collect(now)
+                if now < wake.at:
+                    next_watch = engine.next_watch_at(now, wake)
+                    deadline = wake.at
+                    if next_watch is not None:
+                        deadline = min(deadline, next_watch)
+                        # Browser checks can consume part of another platform's interval.
+                        now = clock()
+                    if now < deadline:
+                        sleep(min(60.0, (deadline - now).total_seconds()))
+                    continue
             engine.run(now, wake)
             if once or engine.taken_over:
                 return 0

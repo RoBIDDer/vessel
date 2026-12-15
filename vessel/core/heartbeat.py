@@ -22,7 +22,7 @@ from vessel.core.isolation import authorize
 from vessel.core.reminders import pending_due
 from vessel.core.prompt import SELF_DOCUMENT_PATHS, system_prompt, user_prompt, who
 from vessel.core.session import Limits, SessionRunner, validate_group_events
-from vessel.core.schedule import Wake, wake_text
+from vessel.core.schedule import Wake, plan_sleeps, wake_text
 from vessel.core.state import StateStore
 from vessel.interfaces import Adapter, Guard, ImageProvider, InstanceSource, Provider
 from vessel.images import build_image_provider
@@ -69,6 +69,9 @@ class Heartbeat:
         self.budget = Budget(store, config.usd_per_month, config.zone)
         self.backoff = Backoff(store, config.backoff, list(self.adapters))
         self.last_collected: dict[str, datetime] = {}
+        self.last_watched: dict[str, datetime] = {}
+        self._watched: set[str] = set()
+        self._watched_events = 0
         self.image_client = (capture.client if capture else
                              memory.backend if isinstance(memory.backend, OpenVikingClient) else None)
         self.drawings = DrawingStore(store.path.parent,
@@ -163,51 +166,164 @@ class Heartbeat:
             self.store.data["seen"] = retained
             self.store.save()
 
+    def _poll_one(self, name: str, adapter: Adapter, now: datetime, limits: Limits) -> str:
+        if self.backoff.platform_paused(name, now):
+            return "skipped"
+        adapter.data = self.store.data["adapter_data"].setdefault(name, {})
+        unclaimed = getattr(adapter, "unclaimed_events", None)
+        if unclaimed is not None:
+            recovered = unclaimed()
+            if any(event.platform != name for event in recovered):
+                raise ValueError("Recovered event platform does not match the adapter")
+            self._ingest(recovered, now, limits)
+            adapter.acknowledge_events(recovered)
+        if self.backoff.paused(now) or self.budget.exhausted(now):
+            if self.budget.remaining(now) <= 0:
+                limits.budget_blocked = True
+            return "blocked"
+        call = ToolCall("poll", f"{name}_poll", {"streams": None})
+        estimate = adapter.price(call)
+        token = self.budget.reserve(f"{name}_poll", estimate, now)
+        assert token is not None
+        try:
+            adapter.data = self.store.data["adapter_data"].setdefault(name, {})
+            result = adapter.poll({"cursor": self.store.data["cursors"].get(name),
+                                   "progress": self.store.data["poll_progress"].get(name, {}),
+                                   "max_cost": math.inf, "data": adapter.data, "streams": None})
+        except Exception as exc:
+            self.budget.settle(token, getattr(exc, "cost_usd", None), now)
+            signal = adapter.classify_error(exc)
+            self.backoff.apply(signal, name, now)
+            self.backoff.notice(signal, name, "poll", now, self.backoff.action(
+                signal, name, now, self.config.zone, label=getattr(adapter, "label", name)))
+            log.info("action=poll_failed")
+            return "failed"
+        finally:
+            self.store.save()
+        self.budget.settle(token, result.cost_usd, now)
+        if any(event.platform != name for event in result.events):
+            raise ValueError("Polled event platform does not match the adapter")
+        self._ingest(result.events, now, limits)
+        self.store.data["poll_progress"][name] = result.progress
+        if result.reached_cursor and result.cursor:
+            self.store.data["cursors"][name] = result.cursor
+        self.store.save()
+        return "ok"
+
     def _poll(self, now: datetime, limits: Limits) -> bool:
         self._prune_seen(now)
+        limits.new_events += self._watched_events
         for name, adapter in self.adapters.items():
+            if name not in self._watched and self._poll_one(name, adapter, now, limits) == "blocked":
+                return False
+        return True
+
+    def _watchable_adapters(self) -> dict[str, Adapter]:
+        groups = self.sessions.group_adapters()
+        return {name: adapter for name, adapter in self.adapters.items()
+                if adapter.streams or hasattr(adapter, "private_listing") or name in groups}
+
+    def _adapter_snapshot(self, name: str, adapter: Adapter) -> Json:
+        """Keep only identifiers and activity markers, never display text."""
+        adapter.data = self.store.data["adapter_data"].setdefault(name, {})
+        pending = [event_key(event) for event in self.store.data["pending"] if event["platform"] == name]
+        private: dict[str, Json] = {}
+        fingerprints = getattr(adapter, "private_fingerprints", lambda: {})()
+        for item in getattr(adapter, "private_listing", lambda: [])():
+            identity = item["conversation"]
+            private[identity] = {key: item[key] for key in ("unread_count", "newest_event_id", "newest_at", "unread")
+                                 if key in item}
+            if identity in fingerprints:
+                private[identity]["fingerprint"] = fingerprints[identity]
+        groups: dict[str, Json] = {}
+        if name in self.sessions.group_adapters():
+            for item in getattr(adapter, "group_listing")():
+                if item["mentions"]:
+                    groups[item["conversation"]] = {"mentions": item["mentions"], "newest_at": item.get("newest_at")}
+        return {"pending": pending, "private": private, "groups": groups}
+
+    def _watch_baseline(self) -> Json:
+        return {name: self._adapter_snapshot(name, adapter) for name, adapter in self._watchable_adapters().items()}
+
+    @staticmethod
+    def _has_new_activity(before: Json, after: Json) -> bool:
+        if set(after.get("pending", ())).difference(before.get("pending", ())):
+            return True
+        for section, count in (("private", "unread_count"), ("groups", "mentions")):
+            previous = before.get(section, {})
+            for identity, item in after.get(section, {}).items():
+                old = previous.get(identity)
+                if old is None or (item.get(count) or 0) > (old.get(count) or 0):
+                    return True
+                earlier, latest = old.get("newest_at"), item.get("newest_at")
+                if earlier and latest and aware(datetime.fromisoformat(latest)) > aware(datetime.fromisoformat(earlier)):
+                    return True
+                if section != "private":
+                    continue
+                last, newest = old.get("newest_event_id"), item.get("newest_event_id")
+                if str(last).isdecimal() and str(newest).isdecimal() and int(newest) > int(last):
+                    return True
+                if old.get("unread") is False and item.get("unread") is True:
+                    return True
+                if (old.get("fingerprint") and item.get("fingerprint")
+                        and item["fingerprint"] != old["fingerprint"]):
+                    return True
+        return False
+
+    def _watch_times(self, now: datetime, wake: Wake) -> dict[str, datetime]:
+        if (self.store.dry_run or wake.reason != "planned" or plan_sleeps(wake.plan) or now >= wake.at
+                or self.backoff.paused(now) or self.budget.exhausted(now)):
+            return {}
+        times: dict[str, datetime] = {}
+        for name, adapter in self._watchable_adapters().items():
             if self.backoff.platform_paused(name, now):
                 continue
-            adapter.data = self.store.data["adapter_data"].setdefault(name, {})
-            unclaimed = getattr(adapter, "unclaimed_events", None)
-            if unclaimed is not None:
-                recovered = unclaimed()
-                if any(event.platform != name for event in recovered):
-                    raise ValueError("Recovered event platform does not match the adapter")
-                self._ingest(recovered, now, limits)
-                adapter.acknowledge_events(recovered)
-            if self.backoff.paused(now) or self.budget.exhausted(now):
-                if self.budget.remaining(now) <= 0:
-                    limits.budget_blocked = True
-                return False
-            call = ToolCall("poll", f"{name}_poll", {"streams": None})
-            estimate = adapter.price(call)
-            token = self.budget.reserve(f"{name}_poll", estimate, now)
-            assert token is not None
-            try:
-                adapter.data = self.store.data["adapter_data"].setdefault(name, {})
-                result = adapter.poll({"cursor": self.store.data["cursors"].get(name),
-                                       "progress": self.store.data["poll_progress"].get(name, {}),
-                                       "max_cost": math.inf, "data": adapter.data, "streams": None})
-            except Exception as exc:
-                self.budget.settle(token, getattr(exc, "cost_usd", None), now)
-                signal = adapter.classify_error(exc)
-                self.backoff.apply(signal, name, now)
-                self.backoff.notice(signal, name, "poll", now, self.backoff.action(
-                    signal, name, now, self.config.zone, label=getattr(adapter, "label", name)))
-                log.info("action=poll_failed")
-                continue
-            finally:
+            previous = self.last_watched.get(name)
+            interval = timedelta(minutes=getattr(adapter, "watch_minutes", 1))
+            times[name] = now if previous is None else previous + max(interval, timedelta.resolution)
+        return times
+
+    def next_watch_at(self, now: datetime, wake: Wake) -> datetime | None:
+        return min(self._watch_times(now, wake).values(), default=None)
+
+    def watch(self, now: datetime, wake: Wake) -> Wake | None:
+        """Poll due inboxes without calling the model or moving the plan's baseline."""
+        due = [name for name, at in self._watch_times(now, wake).items() if at <= now]
+        if not due or wake.plan is None:
+            return None
+        baseline = wake.plan.get("baseline")
+        if baseline is None:
+            # A restart can find a completed main session without its final snapshot.
+            baseline = wake.plan["baseline"] = self._watch_baseline()
+            saved = self.store.data.get("schedule")
+            if saved and saved.get("at") == wake.plan.get("at") and not plan_sleeps(saved):
+                saved["baseline"] = baseline
                 self.store.save()
-            self.budget.settle(token, result.cost_usd, now)
-            if any(event.platform != name for event in result.events):
-                raise ValueError("Polled event platform does not match the adapter")
-            self._ingest(result.events, now, limits)
-            self.store.data["poll_progress"][name] = result.progress
-            if result.reached_cursor and result.cursor:
-                self.store.data["cursors"][name] = result.cursor
-            self.store.save()
-        return True
+        self._prune_seen(now)
+        limits = Limits()
+        polled: set[str] = set()
+        triggered: list[str] = []
+        for name in due:
+            adapter = self.adapters[name]
+            self.last_watched[name] = now
+            if hasattr(adapter, "collect"):
+                self.last_collected[name] = now
+            start_wake = getattr(adapter, "start_wake", None)
+            if start_wake is not None:
+                start_wake()
+            status = self._poll_one(name, adapter, now, limits)
+            if status == "blocked":
+                return None
+            if status == "ok":
+                polled.add(name)
+                if self._has_new_activity(baseline.get(name, {}), self._adapter_snapshot(name, adapter)):
+                    triggered.append(name)
+        if not triggered:
+            return None
+        self._watched = polled
+        self._watched_events = limits.new_events
+        log.info("action=watch_triggered platforms=%s", ",".join(triggered))
+        return Wake(now, "message", wake.plan, tuple(triggered))
 
     def collect(self, now: datetime) -> None:
         """Collect sleeping inboxes without waking or applying backoff."""
@@ -299,11 +415,21 @@ class Heartbeat:
             failed = False
             return limits
         finally:
+            self._watched.clear()
+            self._watched_events = 0
             if not limits.main_completed:
                 self.store.data["schedule"] = None
                 self.store.data["schedule_pending"] = False
-                self.planned_minutes = 0
-            self.store.data["last_alive"] = (self.clock() if self.clock else now).isoformat()
+            saved = self.store.data.get("schedule")
+            finished = self.clock() if self.clock else now
+            self.last_watched.clear()
+            if saved and not plan_sleeps(saved):
+                # Include the effects of every private and group session before mirroring.
+                saved["baseline"] = self._watch_baseline()
+                self.last_watched = dict.fromkeys(saved["baseline"], finished)
+            elif saved:
+                self.planned_minutes = saved.get("minutes", 0)
+            self.store.data["last_alive"] = finished.isoformat()
             try:
                 self.store.save()
             finally:
@@ -468,6 +594,8 @@ class Heartbeat:
         schedule: list[tuple[Scope, list[Json], str | None]] = [(main_scope, mentions, None)]
         reminders = pending_due(self.store, now, self.config.zone, hb.settlement_time)
         reports = list(self.store.data["conversation_reports"])
+        labels = {name: getattr(adapter, "label", name) for name, adapter in self.adapters.items()}
+        wake_description = wake_text(wake, self.config.zone, labels)
 
         def ingest(events: tuple[InboundEvent, ...], at: datetime, *, enqueue: bool) -> None:
             self._ingest(events, at, limits, enqueue=enqueue)
@@ -502,7 +630,7 @@ class Heartbeat:
             prompt_args = (scope, now, self.config.zone, self.budget.view(now), self._summaries(scope, now),
                            recent_history(self.ledger, self.memory, scope, events, now, self.config), events,
                            conversations, reports, reminders, self.store.data["platform_notices"])
-            prompt_options = {"config": self.config, "wake": wake_text(wake, self.config.zone), "back_online": back_online,
+            prompt_options = {"config": self.config, "wake": wake_description, "back_online": back_online,
                               "note": note, "private_adapters": [adapter for adapter in self.adapters.values()
                                                                  if adapter.conversation_tools()],
                               "groups": groups, "group_adapters": group_adapters}
@@ -535,8 +663,6 @@ class Heartbeat:
                             DreamMaterial(self.store).append(scope, events, recorded, now, wake.reason, limits.new_events)
                         except Exception:
                             log.info("action=dream_failed step=habits")
-                if scope.kind == "main":
-                    self.planned_minutes = (self.store.data.get("schedule") or {}).get("minutes", 0)
             if outcome.completed:
                 if scope.kind == "main":
                     limits.main_completed = True

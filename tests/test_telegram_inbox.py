@@ -21,14 +21,19 @@ from vessel.types import Json, Scope, ToolCall
 
 
 def test_configuration_defaults_factory_and_environment_only(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    assert settings() == {"kind": "telegram", "token_env": "EXAMPLE_TELEGRAM_TOKEN", "enabled": True, "collect_minutes": 10}
+    assert settings() == {"kind": "telegram", "token_env": "EXAMPLE_TELEGRAM_TOKEN", "enabled": True,
+                          "collect_minutes": 10, "watch_minutes": 1.0}
     assert settings(collect_minutes=720)["collect_minutes"] == 720
+    assert settings(watch_minutes=720)["watch_minutes"] == 720
     monkeypatch.delenv("EXAMPLE_TELEGRAM_TOKEN", raising=False)
     with pytest.raises(ConfigError, match="EXAMPLE_TELEGRAM_TOKEN"):
         build_adapter("telegram", settings(), tmp_path, FakeTransport([]))
     monkeypatch.setenv("EXAMPLE_TELEGRAM_TOKEN", TOKEN)
     platform = build_adapter("telegram", settings(), tmp_path, FakeTransport([]))
     assert isinstance(platform, TelegramAdapter)
+    assert platform.watch_minutes == 1
+    custom = build_adapter("telegram", settings(watch_minutes=0.5), tmp_path, FakeTransport([]))
+    assert isinstance(custom, TelegramAdapter) and custom.watch_minutes == 0.5 and custom.collect_minutes == 10
     assert platform.name == "telegram" and platform.label == "Telegram" and not platform.can_reconcile
     assert not tmp_path.joinpath("telegram_inbox.json").exists()
     assert platform.price(ToolCall("price", "anything")) == 0
@@ -38,7 +43,9 @@ def test_configuration_defaults_factory_and_environment_only(tmp_path: Path, mon
 
 @pytest.mark.parametrize("change", [{"collect_minutes": 0}, {"collect_minutes": -1}, {"collect_minutes": 721},
     {"collect_minutes": True}, {"collect_minutes": "10"}, {"collect_minutes": float("nan")},
-    {"collect_minutes": float("inf")}, {"enabled": "yes"}, {"token_env": "inline:token"}, {"token": "forbidden"}])
+    {"collect_minutes": float("inf")}, {"enabled": "yes"}, {"token_env": "inline:token"}, {"token": "forbidden"},
+    {"watch_minutes": 0}, {"watch_minutes": -1}, {"watch_minutes": 720.1}, {"watch_minutes": True},
+    {"watch_minutes": "1"}, {"watch_minutes": float("nan")}, {"watch_minutes": float("inf")}])
 def test_invalid_configuration(change: dict) -> None:
     with pytest.raises(ConfigError):
         settings(**change)

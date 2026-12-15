@@ -60,6 +60,7 @@ def test_hybrid_factory_reuses_api_configuration(tmp_path: Path, monkeypatch: py
     transport = FakeTransport([])
     bot = build_adapter("x", normalized, tmp_path, transport)
     assert isinstance(bot, XHybridAdapter)
+    assert bot.watch_minutes == bot.browser.watch_minutes == bot.api.watch_minutes == 10
     assert bot.streams == ("mentions", "dms") and bot.can_reconcile
     assert bot.browser.pause_hours == pause and bot.browser.browser.max_operations_per_wake == limit
     assert bot.api.prices["post_create"] == 0.123 and bot.api.auth.transport is transport is bot.browser.transport
@@ -77,11 +78,23 @@ def test_hybrid_factory_reuses_api_configuration(tmp_path: Path, monkeypatch: py
     assert not transport.calls and not list(tmp_path.iterdir())
 
 
+def test_hybrid_watch_settings_and_canonical_fingerprints(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    credentials(monkeypatch)
+    bot = build_adapter("x", {**FALLBACK, "watch_minutes": 0.5}, tmp_path, FakeTransport([]))
+    assert isinstance(bot, XHybridAdapter)
+    assert bot.watch_minutes == bot.browser.watch_minutes == bot.api.watch_minutes == 0.5
+    bot.watch_minutes = 720
+    assert bot.watch_minutes == bot.browser.watch_minutes == bot.api.watch_minutes == 720
+    bot.browser.private_fingerprints = Mock(return_value={f"{ACCOUNT}-{AUTHOR}": "digest"})
+    assert bot.private_fingerprints() == {f"{ACCOUNT}:{AUTHOR}": "digest"}
+
+
 @pytest.mark.parametrize("overrides", [
     {"client_id_env": "invalid"}, {"client_secret_env": ""}, {"chat_keys_env": "EXAMPLE_CHAT"},
     {"chat_key_version_env": "EXAMPLE_VERSION"}, {"prices": {"bogus": 2}},
     {"poll": {"mention_page_size": 4}}, {"base_url": "invalid"}, {"authorize_url": "invalid"},
     {"redirect_uri": "invalid"}, {"target_stop_hours": 0},
+    {"watch_minutes": 0}, {"watch_minutes": 721}, {"watch_minutes": True},
 ])
 def test_hybrid_rejects_invalid_api_settings(overrides: Json) -> None:
     with pytest.raises(ConfigError):

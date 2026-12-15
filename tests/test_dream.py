@@ -335,11 +335,16 @@ def test_local_enabled_has_no_intuition_or_dream(runtime: RuntimeFactory, config
     assert not (run.data_dir / "dream_material.jsonl").exists()
 
 
-@pytest.mark.parametrize("minutes", [None, 10, 180])
+@pytest.mark.parametrize("minutes,sleep,hours,expected", [
+    (None, True, 1, False), (10, True, 1, False), (180, True, 1, True),
+    (360, False, 23, False), (360, False, 24, True),
+])
 def test_heartbeat_uses_this_main_sessions_plan(runtime: RuntimeFactory, tmp_path: Path,
-                                              config: InstanceConfig, minutes: int | None) -> None:
+                                              config: InstanceConfig, minutes: int | None,
+                                              sleep: bool, hours: int, expected: bool) -> None:
     dream = build_dream(tmp_path / "remote", config)
-    script = [ChatResult(tool_calls=(ToolCall("wake", "next_wake", {"minutes": minutes}),)), ChatResult()] if minutes else [ChatResult()]
+    args = {"minutes": minutes} if sleep else {"minutes": minutes, "sleep": False}
+    script = [ChatResult(tool_calls=(ToolCall("wake", "next_wake", args),)), ChatResult()] if minutes else [ChatResult()]
     run = runtime(settings=dream.config, script=script)
     run.engine.capture = SessionCapture(dream.client, run.store, "example", config.zone)
     dream.dreamer.store = run.store
@@ -348,12 +353,14 @@ def test_heartbeat_uses_this_main_sessions_plan(runtime: RuntimeFactory, tmp_pat
     calls: list[object] = []
     dream.dreamer.run = lambda now: calls.append(now)
     run.engine.dreamer = dream.dreamer
-    run.store.data["dream"]["last_at"] = (NOW - timedelta(hours=1)).isoformat()
+    run.store.data["dream"]["last_at"] = (NOW - timedelta(hours=hours)).isoformat()
     # A stale interval must not be mistaken for this wake's decision.
     run.store.data["schedule"] = {"minutes": 500}
     run.engine.run(NOW)
-    assert bool(calls) is (minutes == 180)
-    assert run.engine.planned_minutes == (minutes or 0)
+    assert bool(calls) is expected
+    assert run.engine.planned_minutes == ((minutes or 0) if sleep else 0)
+    if not sleep:
+        assert run.store.data["schedule"]["minutes"] == 360 and run.store.data["schedule"]["sleep"] is False
     assert DreamMaterial(run.store).read()[0]["kind"] == "main"
 
 
@@ -364,7 +371,7 @@ def test_legacy_state_and_version(tmp_path: Path) -> None:
     del state["dream"]
     write_json(tmp_path / "state.json", state)
     assert StateStore(tmp_path).data["dream"] == initial_state()["dream"]
-    assert tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]["version"] == __version__ == "0.20.0"
+    assert tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]["version"] == __version__ == "0.21.0"
     assert "## 0.8.0\n" in (ROOT / "UPDATES.md").read_text(encoding="utf-8")
 
 

@@ -365,7 +365,8 @@ def adapter_config(platform: str, value: Any) -> Json:
         value["timeout_seconds"] = number(value.get("timeout_seconds", 30), "timeout_seconds", positive=True)
         value.setdefault("enabled", True)
     elif isinstance(value, dict) and value.get("kind") == "telegram":
-        value = dict(table(value, {"kind", "token_env", "enabled", "collect_minutes", "groups", "blocked_groups"},
+        value = dict(table(value, {"kind", "token_env", "enabled", "collect_minutes", "watch_minutes",
+                                   "groups", "blocked_groups"},
                            {"kind", "token_env"}, "adapter.telegram"))
         if platform != "telegram":
             raise ConfigError("Telegram adapter name must be telegram")
@@ -388,7 +389,7 @@ def adapter_config(platform: str, value: Any) -> Json:
     elif isinstance(value, dict) and value.get("kind") == "x" and value.get("mode") == "browser":
         value = dict(table(value, {"kind", "mode", "enabled", "account_id", "cdp_url", "max_operations_per_wake",
                                    "min_interval_seconds", "timeout_seconds", "pause_hours", "allow_writes",
-                                   "browser_chat"} | _X_API_KEYS,
+                                   "browser_chat", "watch_minutes"} | _X_API_KEYS,
                            {"kind", "mode", "account_id", "cdp_url"}, "adapter.x"))
         if platform != "x":
             raise ConfigError("X adapter name must be x")
@@ -410,14 +411,14 @@ def adapter_config(platform: str, value: Any) -> Json:
         value.setdefault("enabled", True)
         if _X_API_KEYS.intersection(value):
             # Validate the fallback through the same API-only branch, without browser keys or mode.
-            api_keys = _X_API_KEYS | {"kind", "account_id", "enabled", "timeout_seconds"}
+            api_keys = _X_API_KEYS | {"kind", "account_id", "enabled", "timeout_seconds", "watch_minutes"}
             value.update(adapter_config(platform, {key: value[key] for key in api_keys if key in value}))
     elif isinstance(value, dict) and value.get("kind") == "x":
         from vessel.adapters.x.prices import DEFAULT_PRICES
 
         if value.get("mode", "api") != "api":
             raise ConfigError("X mode must be api or browser")
-        value = dict(table(value, {"kind", "mode", "enabled", "account_id", "timeout_seconds"} | _X_API_KEYS,
+        value = dict(table(value, {"kind", "mode", "enabled", "account_id", "timeout_seconds", "watch_minutes"} | _X_API_KEYS,
                            {"kind", "account_id", "client_id_env", "client_secret_env"}, "adapter.x"))
         if platform != "x":
             raise ConfigError("X adapter name must be x")
@@ -449,7 +450,14 @@ def adapter_config(platform: str, value: Any) -> Json:
             value[key] = number(value.get(key, default), key, positive=True)
         value.setdefault("enabled", True)
     else:
-        value = _plugin(value, "adapter", {"kind", "enabled", "api_key_env", "client_id_env", "client_secret_env", "prices"}, {"fake"})
+        value = _plugin(value, "adapter", {"kind", "enabled", "api_key_env", "client_id_env", "client_secret_env",
+                                           "prices", "watch_minutes"}, {"fake"})
+    if value["kind"] in {"telegram", "x"} or "watch_minutes" in value:
+        watch_default = 10 if value["kind"] == "x" else 1
+        minutes = number(value.get("watch_minutes", watch_default), "watch_minutes", positive=True)
+        if minutes > 720:
+            raise ConfigError("watch_minutes must not exceed 720")
+        value["watch_minutes"] = minutes
     if not isinstance(value.get("enabled", True), bool):
         raise ConfigError("Adapter enabled must be boolean")
     return value

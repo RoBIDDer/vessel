@@ -80,7 +80,7 @@ class FakeAdapter:
                  validation: Callable[[ToolCall], str | None] | None = None,
                  details: Callable[[ToolCall, Scope], Json] | None = None,
                  collector: Callable[[datetime], None] | None = None,
-                 collect_minutes: float = 10) -> None:
+                 collect_minutes: float = 10, watch_minutes: float = 1) -> None:
         self.name = name
         self.label = label if label is not None else ("X" if name == "x" else name)
         self.private_hint = private_hint if private_hint is not None else (
@@ -100,6 +100,7 @@ class FakeAdapter:
         self.listing = deepcopy(listing)
         self.validation = validation
         self.collect_minutes = collect_minutes
+        self.watch_minutes = watch_minutes
         self.collected: list[datetime] = []
         if listing is not None:
             def private_listing() -> list[Json]:

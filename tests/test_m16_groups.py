@@ -111,8 +111,9 @@ def test_no_groups_prompts_and_tools_match_frozen_pre_m16a_bytes(
     scope = Scope(kind, "telegram", "ct", OWNER if owner else AUTHOR, owner)
     documents = {"soul": "Example soul", "persona": "Example persona", "conduct": "Example conduct"}
     own = {"persona": "Own growth", "conduct": "Own conduct"}
-    assert system_prompt(documents, scope, settings, own) == m16_legacy.system_prompt(documents, scope, settings, own)
-    assert system_prompt(documents, scope, settings, own, has_groups=False) == m16_legacy.system_prompt(documents, scope, settings, own)
+    expected = m16_legacy.with_wake_choice(m16_legacy.system_prompt(documents, scope, settings, own))
+    assert system_prompt(documents, scope, settings, own) == expected
+    assert system_prompt(documents, scope, settings, own, has_groups=False) == expected
     data = event_data(event("private", kind="dm", platform="telegram", conversation="ct", author=AUTHOR))
     args = (scope, NOW, settings.zone, run.engine.budget.view(NOW), {"public/daily/a.md": "summary"},
             ["recent example"], [data], [{"platform": "telegram", "conversation": "ct", "author": "Sam",

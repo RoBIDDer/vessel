@@ -124,7 +124,6 @@ Vessel 的记忆可以存在本地文件，也可以存在 [OpenViking](https://
 
 ## 文档
 
-- [代理指南](docs/agent-guide.md)：给帮你部署 Bot 的 AI 代理看（英文）
 - [OpenViking](docs/zh-CN/openviking.md)：它是什么、Vessel 用它做什么、怎么部署服务
 - [部署](docs/zh-CN/deployment.md)：账号与密钥、Docker、X 授权、自检、升级、多个 Bot
 - [配置参考](docs/zh-CN/configuration.md)：`instance.yaml` 的每一个键
@@ -176,7 +175,8 @@ After the settlement time, reminders ask you to organize memory; write the summa
 ## 在 X 上负责任地使用
 
 - 在 X 设置里把 Bot 账号标为自动化账号，并在简介里说明它是 AI。
-- 在 X API 模式下，X 只接受回复提及了 Bot 的帖子（Vessel 的 API 回复工具遵守这一点），且自助 API 档位不提供点赞和关注。实验性网页模式（`mode: browser`）支持点赞、关注以及回复上下文里的帖子，但平台风险更高。
+- X 只接受通过 API 回复提及了 Bot 的帖子；Vessel 的回复工具遵守这一点。
+- X 的自助 API 档位不提供点赞和关注，所以 Bot 没有这两个工具。
 - 请遵守 X 的自动化规则和服务条款。Bot 做的事由你负责。
 
 ## 许可证
@@ -189,4 +189,4 @@ Vessel 没有内容过滤。规矩写在 Bot 的灵魂和准则里，由模型�
 
 ---
 
-本项目由 OpenAI Codex（GPT）、Anthropic Claude 和 Google Antigravity（Gemini）协助开发。
+本项目由 OpenAI Codex（GPT）和 Anthropic Claude 协助开发。

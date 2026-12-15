@@ -21,18 +21,26 @@ class Wake:
     at: datetime
     reason: str = "default"
     plan: Json | None = None
+    platforms: tuple[str, ...] = ()
+
+
+def plan_sleeps(plan: Json | None) -> bool:
+    return plan is None or plan.get("sleep", True) is not False
 
 
 def next_wake_tool(maximum: int) -> ToolSpec:
     return ToolSpec("next_wake", (
-        "Decide how many minutes to sleep before waking. Nothing can wake you while "
-        "you sleep; you wake only when that time arrives. Mentions and private "
-        "conversation listings will both be shown when you wake. "
+        "Decide how many minutes to sleep or stay awake watching for messages. "
+        "With sleep: true (default), you sleep until the scheduled time. Nothing can wake you early. "
+        "With sleep: false, you stay awake with notifications on. Periodic checks for new mentions, "
+        "private messages and group @mentions wake you early if any arrive. Otherwise you wake on time. "
+        "You see mentions and private conversation listings when you wake. "
         "Each wake requires at least one model call. "
-        f"The maximum sleep is {maximum} minutes from this decision. "
+        f"You can choose up to {maximum} minutes from this decision. "
         "Without this tool the default heartbeat interval applies."), {
         "type": "object", "properties": {
             "minutes": {"type": "integer", "minimum": 1, "maximum": maximum},
+            "sleep": {"type": "boolean", "default": True},
             "note": {"type": "string", "maxLength": 500}},
         "required": ["minutes"], "additionalProperties": False}, price_usd=0)
 
@@ -40,21 +48,25 @@ def next_wake_tool(maximum: int) -> ToolSpec:
 def set_plan(store: StateStore, args: Json, now: datetime, maximum: int,
              zone: ZoneInfo) -> str:
     aware(now)
-    if set(args) - {"minutes", "note"}:
+    if set(args) - {"minutes", "sleep", "note"}:
         raise ValueError("Unknown schedule argument")
     minutes = args.get("minutes")
+    sleep = args.get("sleep", True)
     note = args.get("note", "")
     if type(minutes) is not int or not 1 <= minutes <= maximum:
         raise ValueError("Invalid minutes")
-    if not isinstance(note, str) or len(note) > 500:
+    if type(sleep) is not bool or not isinstance(note, str) or len(note) > 500:
         raise ValueError("Invalid schedule arguments")
     at = now + timedelta(minutes=minutes)
-    store.data["schedule"] = {"at": at.isoformat(), "minutes": minutes,
+    store.data["schedule"] = {"at": at.isoformat(), "minutes": minutes, "sleep": sleep,
         "note": note, "decided_at": now.isoformat(), "reason": "planned"}
     store.data["schedule_pending"] = True
     store.save()
-    log.info("action=next_wake_set")
-    return f"Scheduled to wake at {at.astimezone(zone):%Y-%m-%d %H:%M} ({zone.key})."
+    log.info("action=next_wake_set sleep=%s", str(sleep).lower())
+    deadline = f"{at.astimezone(zone):%Y-%m-%d %H:%M} ({zone.key})"
+    if sleep:
+        return f"Scheduled to wake at {deadline}."
+    return f"Staying awake until {deadline}; new messages will wake you early."
 
 
 def planned_wake(state: Json, now: datetime, config: HeartbeatConfig, *,
@@ -79,8 +91,11 @@ def planned_wake(state: Json, now: datetime, config: HeartbeatConfig, *,
     return wake
 
 
-def wake_text(wake: Wake, zone: ZoneInfo) -> str:
+def wake_text(wake: Wake, zone: ZoneInfo, labels: dict[str, str] | None = None) -> str:
+    platforms = ", ".join((labels or {}).get(name, name) for name in wake.platforms)
+    source = f" on {platforms}" if platforms else ""
     reasons = {"startup": "startup (starting without a future wake plan)",
+               "message": f"message (new activity arrived{source} while you were awake)",
                "default": "default (no completed wake plan; using the default interval)",
                "pause_ended": "pause_ended (the runtime pause has ended)",
                "planned": "planned (the time you chose has arrived)"}
@@ -89,7 +104,10 @@ def wake_text(wake: Wake, zone: ZoneInfo) -> str:
         plan = wake.plan
         decided = aware(datetime.fromisoformat(plan["decided_at"])).astimezone(zone)
         at = aware(datetime.fromisoformat(plan["at"])).astimezone(zone)
-        lines.append(f"You asked at {decided:%Y-%m-%d %H:%M} to wake at {at:%Y-%m-%d %H:%M}.")
+        if plan_sleeps(plan):
+            lines.append(f"You asked at {decided:%Y-%m-%d %H:%M} to wake at {at:%Y-%m-%d %H:%M}.")
+        else:
+            lines.append(f"You chose at {decided:%Y-%m-%d %H:%M} to stay awake until {at:%Y-%m-%d %H:%M}.")
     if wake.plan and wake.plan.get("note"):
         lines.append("Your note: " + wake.plan["note"])
     return "\n".join(lines)

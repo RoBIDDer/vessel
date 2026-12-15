@@ -121,6 +121,15 @@ def system_prompt(documents: dict[str, str], scope: Scope, config: InstanceConfi
     return "\n\n".join([*sections, instructions])
 
 
+def with_wake_choice(prompt: str) -> str:
+    """Apply only the M21 wording change to the frozen system prompt."""
+    return prompt.replace(
+        "Use next_wake to arrange your next wake; without a plan the default interval applies.",
+        "Use next_wake to choose whether to sleep or stay awake watching for messages. "
+        "Without a plan the default interval applies.",
+    )
+
+
 def user_prompt(scope: Scope, now: datetime, zone: ZoneInfo, budget: Json, summaries: dict[str, str],
                 recent: list[str], events: list[Json], conversations: list[Json],
                 reports: list[str], reminders: list[dict[str, str]], notices: list[Json] | None = None,

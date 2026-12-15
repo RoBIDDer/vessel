@@ -19,7 +19,7 @@ from tests.test_sessions import reply, sessions
 from vessel.__main__ import run_loop
 from vessel.config import ConfigError, InstanceConfig, load_config
 from vessel.core.heartbeat import event_data
-from vessel.core.schedule import Wake, planned_wake, set_plan, wake_text
+from vessel.core.schedule import Wake, plan_sleeps, planned_wake, set_plan, wake_text
 from vessel.core.session import Limits
 from vessel.core.state import StateStore
 from vessel.types import BackoffSignal, ChatResult, Json, PollResult, Scope
@@ -35,6 +35,7 @@ def plan(run: SimpleNamespace, **overrides: object) -> Json:
 def legacy_plan(run: SimpleNamespace, **overrides: object) -> Json:
     saved = plan(run)
     saved.pop("minutes")
+    saved.pop("sleep")
     saved.update(check=["x/mentions", "x/dms"], always_wake=False, wait_up_to=5,
                  quiet_checks=3, reason="wait_limit", note="legacy-note-marker")
     saved.update(overrides)
@@ -68,11 +69,14 @@ def test_schedule_tool_is_main_only(runtime: RuntimeFactory, scope: Scope) -> No
     if scope.kind == "main":
         tool = tools["next_wake"]
         assert not tool.writes and tool.price_usd == 0
+        assert tool.description.startswith("Decide how many minutes to sleep or stay awake watching for messages.")
+        assert "sleep: true (default)" in tool.description and "sleep: false" in tool.description
         assert "at least one model call" in tool.description and "1440" in tool.description
         assert "Nothing can wake you" in tool.description and "private conversation listings" in tool.description
         assert "default heartbeat interval" in tool.description
         assert tool.parameters == {"type": "object", "properties": {
             "minutes": {"type": "integer", "minimum": 1, "maximum": 1440},
+            "sleep": {"type": "boolean", "default": True},
             "note": {"type": "string", "maxLength": 500}},
             "required": ["minutes"], "additionalProperties": False}
 
@@ -84,6 +88,8 @@ def test_schedule_tool_is_main_only(runtime: RuntimeFactory, scope: Scope) -> No
     {"minutes": 2, "always_wake": False}, {"minutes": 2, "always_wake": True},
     {"minutes": 2, "wait_up_to": 5}, {"minutes": 2, "wait_up_to": None},
     {"minutes": 2, "note": "a" * 501}, {"minutes": 2, "note": None},
+    {"minutes": 2, "sleep": 0}, {"minutes": 2, "sleep": 1},
+    {"minutes": 2, "sleep": "true"}, {"minutes": 2, "sleep": None},
     {"minutes": 2, "unexpected": True},
 ])
 def test_bad_schedule_returns_error_without_changing_plan(runtime: RuntimeFactory, bad: Json) -> None:
@@ -94,6 +100,11 @@ def test_bad_schedule_returns_error_without_changing_plan(runtime: RuntimeFactor
     assert result.completed
     assert json.loads(result.messages[-2]["content"])["error"]
     assert run.store.data["schedule"] == original
+
+
+def test_only_explicit_false_enables_watching() -> None:
+    assert all(plan_sleeps(plan) for plan in (None, {}, {"sleep": True}, {"sleep": 0}, {"sleep": None}))
+    assert not plan_sleeps({"sleep": False})
 
 
 @pytest.mark.parametrize("args", [{"minutes": 1}, {"minutes": 60, "note": "a" * 500}])
@@ -119,12 +130,12 @@ def test_last_plan_wins_and_costs_no_actions(runtime: RuntimeFactory, caplog: py
     result = run.engine.run(NOW)
     saved = run.store.data["schedule"]
     assert result.main_completed and result.actions == 0 and result.tool_calls == 2
-    assert saved == {"at": (NOW + timedelta(minutes=30)).isoformat(), "minutes": 30,
+    assert saved == {"at": (NOW + timedelta(minutes=30)).isoformat(), "minutes": 30, "sleep": True,
                      "note": "own-note-marker", "decided_at": NOW.isoformat(), "reason": "planned"}
     tool_result = json.loads(run.provider.calls[2][0][-1]["content"])["data"]
     assert tool_result == "Scheduled to wake at 2026-12-04 14:30 (Asia/Shanghai)."
     assert "own-note-marker" not in caplog.text
-    assert "action=next_wake_set" in caplog.text
+    assert "action=next_wake_set sleep=true" in caplog.text
 
 
 @pytest.mark.parametrize("owner", [False, True])
@@ -323,7 +334,7 @@ def test_new_plan_replaces_all_legacy_fields(runtime: RuntimeFactory) -> None:
     run = runtime()
     legacy_plan(run)
     saved = plan(run, minutes=30)
-    assert saved == {"at": (NOW + timedelta(minutes=30)).isoformat(), "minutes": 30,
+    assert saved == {"at": (NOW + timedelta(minutes=30)).isoformat(), "minutes": 30, "sleep": True,
                      "note": "", "decided_at": NOW.isoformat(), "reason": "planned"}
 
 

@@ -101,7 +101,8 @@ def system_prompt(documents: dict[str, str], scope: Scope, config: InstanceConfi
     if scope.kind == "main":
         kind = "This is the main session. You may use the available public platform tools."
         session_rules = ("Public actions may only target post IDs present in this round's context.\n"
-                         "Use next_wake to arrange your next wake; without a plan the default interval applies.\n"
+                         "Use next_wake to choose whether to sleep or stay awake watching for messages. "
+                         "Without a plan the default interval applies.\n"
                          "The main session does not automatically receive private message bodies.\n"
                          "Relevant public/ summaries automatically appear in ## Memory.")
     elif scope.kind == "group":

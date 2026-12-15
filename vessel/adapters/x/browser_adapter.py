@@ -47,6 +47,7 @@ class XBrowserAdapter:
                  media_source: Callable[[str], tuple[bytes, str]] | None = None,
                  media_checkpoint: Callable[[], None] | None = None) -> None:
         self.account_id = settings["account_id"]
+        self.watch_minutes = settings.get("watch_minutes", 10)
         self.clock = clock
         self.pause_hours = settings.get("pause_hours", 2.0)
         self.target_stop_hours = settings.get("target_stop_hours", 24.0)
@@ -181,6 +182,9 @@ class XBrowserAdapter:
 
     def private_listing(self) -> list[Json]:
         return self.chat.listing() if self.chat is not None else []
+
+    def private_fingerprints(self) -> dict[str, str]:
+        return self.chat.fingerprints() if self.chat is not None else {}
 
     def unclaimed_events(self) -> tuple[InboundEvent, ...]:
         return self.chat.unclaimed_events() if self.chat is not None else ()

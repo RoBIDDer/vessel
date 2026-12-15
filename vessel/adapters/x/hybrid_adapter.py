@@ -38,10 +38,19 @@ class XHybridAdapter:
         self.api = api
         self.streams = ("mentions", "dms") if browser.chat is not None or api.chat is not None else ("mentions",)
         self.data = {**api.data, **browser.data}
+        self.watch_minutes = browser.watch_minutes
         self.dry_run = browser.dry_run
         self.owner_id = browser.owner_id
         self.media_source = browser.media_source or api.media_source
         self.media_checkpoint = browser.media_checkpoint or api.media_checkpoint
+
+    @property
+    def watch_minutes(self) -> float:
+        return self.browser.watch_minutes
+
+    @watch_minutes.setter
+    def watch_minutes(self, value: float) -> None:
+        self.browser.watch_minutes = self.api.watch_minutes = value
 
     @property
     def clock(self) -> Callable[[], datetime]:
@@ -149,6 +158,10 @@ class XHybridAdapter:
                 identity = canonical_conversation(item["conversation"])
                 listing.setdefault(identity, {**item, "conversation": identity})
         return list(listing.values())
+
+    def private_fingerprints(self) -> dict[str, str]:
+        return {canonical_conversation(identity): fingerprint
+                for identity, fingerprint in self.browser.private_fingerprints().items()}
 
     def unclaimed_events(self) -> tuple[InboundEvent, ...]:
         events: dict[str, InboundEvent] = {}

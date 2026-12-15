@@ -22,7 +22,7 @@ OpenAI, xAI, Anthropic, Gemini and any OpenAI-compatible endpoint are implemente
 
 | Platform | Route | Notes |
 | --- | --- | --- |
-| X | official API / CDP browser (hybrid failover) | official API done; CDP browser read-only (0.18.0), public writes/likes/follows + failover (0.19.0), and browser X Chat + failover (0.20.0) done (post+image/reply/like/repost/reconcile and browser X Chat inbox/requests/read/reply live-checked; follow click, chat image view/reconcile & API failover pending) |
+| X | official API / CDP browser (hybrid failover) | official API done; CDP browser read-only (0.18.0), public writes/likes/follows + failover (0.19.0), and browser X Chat + failover (0.20.0) done (post+image/reply/like/repost/reconcile live-checked; follow click, X Chat send/receive & API failover pending) |
 | Telegram | Bot API | done: private chats (0.14.0), groups (0.15.0) |
 | Bilibili | web API (read-only) | read-only browsing done (0.17.0); commenting/writing deferred, see "Platform risk" |
 | TikTok | to be decided | official APIs are narrow and gated; see "Platform risk" |
@@ -56,7 +56,7 @@ Today the full feature set needs [OpenViking](docs/en/openviking.md): memory, in
 
 Goals:
 
-- Memory designed for bots rather than adapted from a general store: public / private / per-person / per-group scopes and the daily-to-yearly summary layers as first-class features.
+- Memory designed for bots rather than adapted from a general store: public / private / per-person scopes and the daily-to-yearly summary layers as first-class features.
 - No external server needed for the full feature set.
 - Import from and export to OpenViking, so existing bots can move over and back.
 - OpenViking stays supported as an optional backend.

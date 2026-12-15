@@ -104,7 +104,7 @@ class SharedTools(Protocol):
 
 
 class WakeReset(Protocol):
-    """Optional hook called once at the start of each wake."""
+    """Optional hook called before each wake and each scheduled watch poll."""
 
     def start_wake(self) -> None: ...
 
@@ -168,6 +168,17 @@ class SleepingCollector(Protocol):
     collect_minutes: float
 
     def collect(self, now: datetime) -> None: ...
+
+
+class MessageWatcher(Protocol):
+    """Optional polling interval while watching for new messages."""
+    watch_minutes: float
+
+
+class PrivateFingerprints(Protocol):
+    """Optional opaque preview digests, separate from the visible listing."""
+
+    def private_fingerprints(self) -> dict[str, str]: ...
 
 
 class PrivateListing(Protocol):

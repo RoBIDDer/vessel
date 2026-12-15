@@ -303,6 +303,7 @@ class XBrowserChat:
         if not isinstance(data.get("items"), list):
             raise BrowserError("unparsable", "Missing X Chat inbox")
         items: dict[str, Json] = {}
+        previous = {item["conversation"]: item for item in self.data["listing"]}
         for item in data["items"]:
             if not isinstance(item, dict):
                 continue
@@ -318,7 +319,12 @@ class XBrowserChat:
             if href and href not in (expected, urlsplit(expected).path):
                 continue
             fingerprint = hashlib.sha256(str(item.get("preview") or "").encode("utf-8")).hexdigest()
-            created = _timestamp(item.get("newest_at")) or aware(self.owner.clock())
+            created = _timestamp(item.get("newest_at"))
+            old = previous.get(conversation)
+            if created is None and old and old.get("fingerprint") == fingerprint:
+                created = _timestamp(old.get("newest_at"))
+            if created is None:
+                created = aware(self.owner.clock())
             items[conversation] = {"conversation": conversation, "participant": participant,
                                    "newest_at": created.isoformat(), "unread": True, "fingerprint": fingerprint}
         return items
@@ -384,6 +390,10 @@ class XBrowserChat:
         self.data["listing"] = list(listing.values())
         self.checkpoint()
         return output
+
+    def fingerprints(self) -> dict[str, str]:
+        return {item["conversation"]: item["fingerprint"] for item in self.data["listing"]
+                if item.get("fingerprint")}
 
     def listing(self) -> list[Json]:
         output = []

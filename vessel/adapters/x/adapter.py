@@ -115,6 +115,7 @@ class XAdapter:
                  media_checkpoint: Callable[[], None] | None = None,
                  chat_crypto: ChatCrypto | None = None) -> None:
         self.settings = settings
+        self.watch_minutes = settings.get("watch_minutes", 10)
         self.account_id = settings["account_id"]
         self.prices = prices(settings)
         self.poll_settings = {"mention_page_size": 20, **settings.get("poll", {})}

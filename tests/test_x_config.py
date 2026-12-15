@@ -10,7 +10,7 @@ from tests.test_config import sample, save
 from vessel.adapters import build_adapter
 from vessel.adapters.x import XAdapter
 from vessel.adapters.x.prices import DEFAULT_PRICES
-from vessel.config import ConfigError, load_config
+from vessel.config import ConfigError, adapter_config, load_config
 from vessel.fakes import FakeAdapter
 
 
@@ -21,6 +21,7 @@ def test_x_defaults_and_partial_price_override(tmp_path: Path) -> None:
     data["adapters"]["x"]["prices"] = {"like": 0}
     result = load_config(save(tmp_path, data)).adapters["x"]
     assert result["poll"] == {"mention_page_size": 20}
+    assert result["watch_minutes"] == 10.0
     assert result["timeout_seconds"] == 30 and result["target_stop_hours"] == 24 and result["enabled"] is True
     assert result["base_url"].startswith("https://") and result["authorize_url"].startswith("https://")
     assert result["redirect_uri"].endswith("/callback")
@@ -40,6 +41,8 @@ def test_x_required_keys(tmp_path: Path, key: str) -> None:
     {"account_id": 1000002}, {"account_id": "x:1000002"}, {"account_id": ""}, {"account_id": True},
     {"enabled": 1}, {"client_id_env": "bad-name"}, {"client_secret_env": ""}, {"extra": 1},
     {"timeout_seconds": 0}, {"target_stop_hours": -1}, {"prices": {"extra": 1}}, {"prices": {"like": -1}},
+    {"watch_minutes": 0}, {"watch_minutes": -1}, {"watch_minutes": 721}, {"watch_minutes": False},
+    {"watch_minutes": "1"}, {"watch_minutes": float("nan")}, {"watch_minutes": float("inf")},
     {"prices": {"like": True}}, {"prices": {"like": float("inf")}},
     {"poll": {"mention_page_size": 4}}, {"poll": {"mention_page_size": 101}}, {"poll": {"dm_page_size": 0}},
     {"poll": {"dm_page_size": 101}}, {"poll": {"max_pages": 0}}, {"poll": {"max_pages": 11}},
@@ -62,5 +65,18 @@ def test_x_name_and_factory(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> 
         load_config(save(tmp_path, data))
     monkeypatch.setenv("EXAMPLE_X_CLIENT_ID", "fictional-client")
     monkeypatch.setenv("EXAMPLE_X_CLIENT_SECRET", "fictional-secret")
-    assert isinstance(build_adapter("x", settings(), tmp_path), XAdapter)
-    assert isinstance(build_adapter("x", {"kind": "fake"}, tmp_path), FakeAdapter)
+    api = build_adapter("x", settings(), tmp_path)
+    assert isinstance(api, XAdapter) and api.watch_minutes == 10
+    custom = build_adapter("x", adapter_config("x", settings(watch_minutes=720)), tmp_path)
+    assert isinstance(custom, XAdapter) and custom.watch_minutes == 720
+
+
+def test_fake_watch_configuration_and_factory(tmp_path: Path) -> None:
+    assert adapter_config("x", {"kind": "fake"}) == {"kind": "fake"}
+    default = build_adapter("x", {"kind": "fake"}, tmp_path)
+    assert isinstance(default, FakeAdapter) and default.watch_minutes == 1
+    custom = build_adapter("x", adapter_config("x", {"kind": "fake", "watch_minutes": 0.5}), tmp_path)
+    assert isinstance(custom, FakeAdapter) and custom.watch_minutes == 0.5
+    for bad in (0, -1, 721, True, "1", None, float("inf"), float("nan")):
+        with pytest.raises(ConfigError, match="watch_minutes"):
+            adapter_config("x", {"kind": "fake", "watch_minutes": bad})

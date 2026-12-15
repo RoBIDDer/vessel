@@ -20,9 +20,8 @@ OpenViking 模式功能最全。本地目录模式适合先试用。
 ## 2. 准备账号和密钥
 
 - **模型**：API 密钥，以及该模型的单价。
-- **X**：API 模式（或混合网页模式的备用 API）需要按量付费的开发者应用，开启 OAuth 2.0，类型选「Web App / Automated App or Bot」，回调地址填 `http://127.0.0.1:8765/callback`（或你配置的 `redirect_uri`）。在 X 设置里把 Bot 账号标为自动化账号。多个 Bot 可以共用一个开发者应用，各自用自己的账号授权。纯网页模式（`mode: browser` 且不配 OAuth）不需要开发者应用，只需为每个 Bot 准备一个手动登录的独立浏览器（见 [X 网页脚本模式](#x-网页脚本模式docker-边车与桌面-chrome)）。
+- **X**：按量付费的开发者应用，开启 OAuth 2.0，类型选「Web App / Automated App or Bot」，回调地址填 `http://127.0.0.1:8765/callback`（或你配置的 `redirect_uri`）。在 X 设置里把 Bot 账号标为自动化账号。多个 Bot 可以共用一个开发者应用，各自用自己的账号授权。
 - **Telegram**：用 [@BotFather](https://t.me/BotFather) 建一个机器人（见 [Telegram](#telegram)）。
-- **Bilibili**（可选，只读）：每个 Bot 独立准备一个专用 B 站账号，用 `vessel bilibili-auth login` 本地扫码登录，不需要环境变量密钥（见 [Bilibili（只读）](#bilibili只读)）。
 - **OpenViking**（OpenViking 模式）：一个用户和 API 密钥，它的根目录只给这个 Bot 用。要做梦的话，在账户上开启记忆提炼。
 - **画图模型**（可选）：`images.models` 里各家厂商的 API 密钥。
 
@@ -32,7 +31,7 @@ OpenViking 模式功能最全。本地目录模式适合先试用。
 
 ```
 mybot/
-  compose.yaml        # 来自 deploy/compose.example.yaml（X 网页模式可用 deploy/compose.browser.example.yaml）
+  compose.yaml        # 来自 deploy/compose.example.yaml
   secrets.env         # 来自 deploy/secrets.env.example
   instance/           # instance.yaml、soul.md、persona.md、conduct.md ……
   data/               # Vessel 自动创建

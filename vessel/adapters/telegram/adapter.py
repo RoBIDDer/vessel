@@ -43,6 +43,7 @@ class TelegramAdapter:
         self.client = TelegramClient(token, transport)
         self.path = data_dir / "telegram_inbox.json"
         self.collect_minutes = settings.get("collect_minutes", 10)
+        self.watch_minutes = settings.get("watch_minutes", 1)
         self.clock = clock
         self.media_source = media_source
         self.dry_run = False
