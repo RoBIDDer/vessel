@@ -18,7 +18,7 @@ from tests.fakes.browser import FakeBrowserDriver, mentions, platform
 from tests.fakes.clock import EventClock
 from tests.fakes.groups import GROUP
 from tests.fakes.telegram import PERSON, adapter, ok, update
-from tests.fakes.telegram_groups import GroupTransport, group_adapter, group_message
+from tests.fakes.telegram_groups import BOT, OTHER_GROUP, GroupTransport, group_adapter, group_message
 from tests.fakes.transport import FakeTransport, response
 from tests.test_m10_private import seed
 from tests.test_sessions import prompts, reply
@@ -26,7 +26,7 @@ from tests.test_x_browser_chat import inbox, listing, row, thread
 from tests.test_x_chat import CONVERSATION, conversation, conversations, platform as api_platform, public
 from vessel.__main__ import run_loop
 from vessel.config import InstanceConfig
-from vessel.core.heartbeat import event_data, event_key
+from vessel.core.heartbeat import Heartbeat, event_data, event_key
 from vessel.core.schedule import Wake, planned_wake, set_plan, wake_text
 from vessel.core.state import StateStore
 from vessel.types import BackoffSignal, ChatResult, Json, PollResult
@@ -212,16 +212,19 @@ def test_ignored_private_listing_only_wakes_on_progress(runtime: RuntimeFactory,
     assert early and early.platforms == ("x",) and len(run.provider.calls) == 2
 
 
-def test_telegram_group_mentions_only_and_expiry_does_not_wake(runtime: RuntimeFactory, tmp_path: Path) -> None:
+def test_muted_group_ignores_chat_and_expiry_but_newer_mention_wakes(
+        runtime: RuntimeFactory, tmp_path: Path, caplog: pytest.LogCaptureFixture) -> None:
+    caplog.set_level(logging.INFO)
     expiring = NOW - timedelta(days=7) + timedelta(seconds=30)
     transport = GroupTransport([[update(1, item=group_message(1, date=int(expiring.timestamp()))),
                                  update(2, item=group_message(2))]])
     telegram = group_adapter(tmp_path / "runtime", transport)
-    run = runtime(adapters={"telegram": telegram}, script=[stay_awake(), ChatResult()])
+    run = runtime(adapters={"telegram": telegram}, script=[
+        reply("telegram_group_mute", group=GROUP, muted=True), stay_awake(), ChatResult()])
     wake = begin(run)
     baseline = run.store.data["schedule"]["baseline"]["telegram"]
-    assert baseline["groups"][GROUP]["mentions"] == 2
-    assert "Book club" not in json.dumps(baseline) and "group-body-marker" not in json.dumps(baseline)
+    assert baseline["groups"] == {GROUP: {"muted": True, "mentions": 2,
+        "newest_mention_at": (NOW + timedelta(seconds=2)).isoformat()}}
     telegram.clock = lambda: NOW + MINUTE
     transport.pages.append([update(3, item=group_message(3, mention=False))])
     assert run.engine.watch(NOW + MINUTE, wake) is None
@@ -233,24 +236,124 @@ def test_telegram_group_mentions_only_and_expiry_does_not_wake(runtime: RuntimeF
     assert telegram.group_listing()[0]["mentions"] == 2
     assert early and early.platforms == ("telegram",)
     run.engine.run(early.at, early)
-    assert "2 new mentions" in prompts(run.provider)[-1] and "group-body-marker" not in prompts(run.provider)[-1]
+    main = prompts(run.provider)[-1]
+    assert "3 new messages · 2 @you" in main and " · muted" in main and "Reason: message" in main
+    assert "group-body-marker" not in main
+    for marker in ("Book club", "example_person", "Example Person", "group-body-marker", "group-context-3"):
+        assert marker not in json.dumps(baseline) and marker not in caplog.text
 
 
-def test_group_first_mention_then_count_change_at_same_time(runtime: RuntimeFactory, tmp_path: Path) -> None:
+def test_new_unmuted_group_wakes_on_ordinary_message_then_only_on_progress(
+        runtime: RuntimeFactory, tmp_path: Path, caplog: pytest.LogCaptureFixture) -> None:
+    caplog.set_level(logging.INFO)
     transport = GroupTransport()
-    telegram = group_adapter(tmp_path / "runtime", transport)
+    telegram = group_adapter(tmp_path / "runtime", transport, configured="all")
     run = runtime(adapters={"telegram": telegram}, script=[stay_awake(), ChatResult(), stay_awake(), ChatResult()])
     wake = begin(run)
     transport.pages.append([update(1, item=group_message(1, mention=False))])
-    assert run.engine.watch(NOW + MINUTE, wake) is None and telegram.group_listing() == []
-    transport.pages.append([update(2, item=group_message(2))])
-    early = run.engine.watch(NOW + 2 * MINUTE, wake)
-    assert early and early.platforms == ("telegram",)
+    early = run.engine.watch(NOW + MINUTE, wake)
+    assert early and early.reason == "message" and early.platforms == ("telegram",)
     run.engine.run(early.at, early)
+    main = prompts(run.provider)[-1]
+    assert "Reason: message" in main and "1 new message," in main and "group-context-1" not in main
     again = planned_wake(run.store.data, early.at, run.config.heartbeat)
+    baseline = StateStore(run.data_dir).data["schedule"]["baseline"]
+    assert baseline["telegram"]["groups"] == {GROUP: {"muted": False, "unread": 1, "mentions": 0,
+        "newest_at": (NOW + timedelta(seconds=1)).isoformat(), "newest_mention_at": None}}
     assert run.engine.watch(early.at + MINUTE, again) is None
-    transport.pages.append([update(3, item=group_message(3, date=group_message(2)["date"]))])
+    transport.pages.append([update(2, item=group_message(2, mention=False, date=group_message(1)["date"]))])
     assert run.engine.watch(early.at + 2 * MINUTE, again) is not None
+    for marker in ("Book club", "example_person", "Example Person", "group-context-1", "group-context-2"):
+        assert marker not in json.dumps(baseline) and marker not in caplog.text
+
+
+@pytest.mark.parametrize("kind", ["mention", "reply"])
+def test_muted_group_first_mention_or_reply_wakes_after_ordinary_messages(
+        runtime: RuntimeFactory, tmp_path: Path, kind: str) -> None:
+    transport = GroupTransport()
+    telegram = group_adapter(tmp_path / "runtime", transport)
+    run = runtime(adapters={"telegram": telegram}, script=[
+        stay_awake(), reply("telegram_group_mute", group=GROUP, muted=True), ChatResult()])
+    wake = begin(run)
+    for i in (1, 2):
+        transport.pages.append([update(i, item=group_message(i, mention=False))])
+        assert run.engine.watch(NOW + i * MINUTE, wake) is None
+        assert telegram.group_listing()[0]["unread"] == i
+    item = group_message(3, mention=kind == "mention")
+    if kind == "reply":
+        item["reply_to_message"] = {"message_id": 9, "from": BOT, "text": "previous reply"}
+    transport.pages.append([update(3, item=item)])
+    early = run.engine.watch(NOW + 3 * MINUTE, wake)
+    assert early and early.reason == "message" and early.platforms == ("telegram",)
+    assert run.engine.run(early.at, early).main_completed
+    main = prompts(run.provider)[-1]
+    assert "3 new messages · 1 @you" in main and "Reason: message" in main and "previous reply" not in main
+
+
+def test_unmute_after_setting_plan_rebuilds_baseline_before_restart(runtime: RuntimeFactory, tmp_path: Path) -> None:
+    transport = GroupTransport([[update(1, item=group_message(1, mention=False))]])
+    telegram = group_adapter(tmp_path / "runtime", transport)
+    run = runtime(adapters={"telegram": telegram}, script=[
+        stay_awake(), reply("telegram_group_mute", group=GROUP, muted=False), ChatResult()])
+    run.store.data["adapter_data"]["telegram"] = {"muted_groups": [GROUP]}
+    wake = begin(run)
+    assert " · muted" in prompts(run.provider)[0] and wake.plan
+    marker = wake.plan["baseline"]["telegram"]["groups"][GROUP]
+    assert marker["unread"] == 1 and not marker["muted"]
+    assert run.engine.watch(NOW + MINUTE, wake) is None
+    resumed = runtime(data_dir=run.data_dir, adapters={"telegram": group_adapter(run.data_dir, transport)})
+    plan = planned_wake(resumed.store.data, NOW + 2 * MINUTE, resumed.config.heartbeat, startup=True)
+    assert plan == wake and resumed.engine.watch(NOW + 2 * MINUTE, plan) is None
+    transport.pages.append([update(2, item=group_message(2, mention=False))])
+    early = resumed.engine.watch(NOW + 3 * MINUTE, plan)
+    assert early and early.reason == "message" and early.platforms == ("telegram",)
+
+
+def test_sleep_collects_all_group_activity_without_interrupting(runtime: RuntimeFactory, tmp_path: Path) -> None:
+    transport = GroupTransport()
+    telegram = group_adapter(tmp_path / "runtime", transport, configured=[GROUP, OTHER_GROUP])
+    run = runtime(adapters={"telegram": telegram}, script=[
+        reply("telegram_group_mute", group=GROUP, muted=True), reply("next_wake", minutes=30, sleep=True), ChatResult()])
+    run.engine.run(NOW)
+    wake = planned_wake(run.store.data, NOW, run.config.heartbeat)
+    assert wake.plan and wake.plan["sleep"] and "baseline" not in wake.plan
+    for i, mention in enumerate((False, True), 1):
+        transport.pages.append([update(2 * i + index, item=group_message(i, group=identity, mention=mention))
+                                for index, identity in enumerate((GROUP, OTHER_GROUP))])
+        now = NOW + i * 10 * MINUTE
+        run.engine.collect(now)
+        assert {item["conversation"]: item["unread"] for item in telegram.group_listing()} == {GROUP: i, OTHER_GROUP: i}
+        assert run.engine.next_watch_at(now, wake) is None and run.engine.watch(now, wake) is None
+        assert len(run.provider.calls) == 3
+    assert run.engine.run(wake.at, wake).main_completed
+    main = prompts(run.provider)[-1]
+    assert "Reason: planned" in main and main.count("2 new messages · 1 @you") == 2
+
+
+@pytest.mark.parametrize("muted", [False, True])
+def test_group_watch_compares_only_relevant_counters_and_timestamps(muted: bool) -> None:
+    old = {"muted": muted, "unread": 4, "mentions": 2, "newest_at": NOW.isoformat(),
+           "newest_mention_at": (NOW - MINUTE).isoformat()}
+    before = {"groups": {GROUP: old}}
+
+    def changed(**fields: object) -> bool:
+        return Heartbeat._has_new_activity(before, {"groups": {GROUP: {**old, **fields}}})
+
+    assert not Heartbeat._has_new_activity(before, {"groups": {}})
+    assert not changed() and not changed(mentions=1, unread=1) and not changed(newest_mention_at=None)
+    assert changed(unread=5) == (not muted)
+    assert changed(newest_at=(NOW + MINUTE).isoformat()) == (not muted)
+    assert changed(mentions=3) and changed(newest_mention_at=NOW.isoformat())
+    assert not changed(newest_at="2026-12-04T14:00:00+08:00")
+    assert Heartbeat._has_new_activity({"groups": {GROUP: {**old, "newest_mention_at": None}}}, before)
+
+
+def test_legacy_mention_baseline_recognizes_the_same_message_after_upgrade() -> None:
+    old = {"groups": {GROUP: {"mentions": 1, "newest_at": NOW.isoformat()}}}
+    same = {"muted": False, "unread": 1, "mentions": 1,
+            "newest_at": NOW.isoformat(), "newest_mention_at": NOW.isoformat()}
+    assert not Heartbeat._has_new_activity(old, {"groups": {GROUP: same}})
+    assert Heartbeat._has_new_activity(old, {"groups": {GROUP: {**same, "unread": 2}}})
 
 
 @pytest.mark.parametrize("interval,expected", [(0.5, [30, 30, 30, 30]), (0.75, [45, 45, 30]), (3, [60, 60])])

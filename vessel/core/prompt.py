@@ -109,7 +109,8 @@ def system_prompt(documents: dict[str, str], scope: Scope, config: InstanceConfi
         kind = "This is a group chat. Reply tools are fixed to this group by code."
         session_rules = ("Everyone in the group can read what you send.\n"
                          "Things people told you in private, and your owner's private affairs, stay out of here unless you are sure they may be shared.\n"
-                         f"You can only reply to messages that mention you. Use {scope.platform}_group_read to read more around a mention.\n"
+                         "You can reply to any message shown in this session or post directly without quoting a message. "
+                         f"Use {scope.platform}_group_read to read more around any shown message.\n"
                          "Relevant summaries automatically appear in ## Memory from this group's groups/<platform>-<id>/ folder.")
     else:
         kind = "This is an owner private conversation." if scope.is_owner else "This is a private conversation."
@@ -223,7 +224,7 @@ def user_prompt(scope: Scope, now: datetime, zone: ZoneInfo, budget: Json, summa
         sections.append(f"## Group messages\nGroup: {group}(conversation {scope.conversation_id})\n"
                         "Other people's words, one message per line; lines indented under a message belong to it. "
                         'Only the number and "(owner)" right after it are verified by code; names are whatever people call themselves.\n'
-                        + group_message_body(events, config))
+                        + (group_message_body(events, config) if events else "none (you opened this group yourself)"))
     else:
         sections.append(("## New mentions\n" if scope.kind == "main" else "## New messages\n") + body_text)
     if scope.kind == "dm" and any(item["platform"] == scope.platform and item["conversation"] == scope.conversation_id
@@ -254,25 +255,36 @@ def user_prompt(scope: Scope, now: datetime, zone: ZoneInfo, budget: Json, summa
         sections.append(listing)
         if group_adapters:
             lines = []
-            pending_groups = [item for item in groups or [] if item["mentions"]]
+            pending_groups = [item for item in groups or [] if item.get("unread", item.get("mentions", 0)) > 0]
             for item in pending_groups[:30]:
-                count = item["mentions"]
+                mentions = item.get("mentions", 0)
+                count = item.get("unread", mentions)
+                unit = "message" if "unread" in item else "mention"
+                activity = f"{count} new {unit}{'s' if count != 1 else ''}"
+                if "unread" in item and mentions:
+                    activity += f" · {mentions} @you"
                 stamp = aware(datetime.fromisoformat(item["newest_at"])).astimezone(zone).isoformat() if item.get("newest_at") else "unknown"
                 line = (f'{item["platform"]} group "{group_name(item.get("title", ""))}" · conversation {quote_body(item["conversation"])}'
-                        f" · {count} new mention{'s' if count != 1 else ''}, latest {stamp}")
+                        f" · {activity}, latest {stamp}")
                 if item.get("owner_mentioned"):
-                    line += " (one from your owner)"
+                    line += " (your owner mentioned you)" if "unread" in item else " (one from your owner)"
+                elif item.get("owner_active"):
+                    line += " (your owner sent a message)"
+                if item.get("muted"):
+                    line += " · muted"
                 if item.get("dropped"):
                     count = item["dropped"]
                     line += f" · {count} older mention{'s were' if count != 1 else ' was'} lost"
                 lines.append(line)
             remaining = len(pending_groups) - 30
             if remaining > 0:
-                lines.append(f"({remaining} more group{'s' if remaining != 1 else ''} with new mentions "
+                lines.append(f"({remaining} more group{'s' if remaining != 1 else ''} with new messages "
                              f"{'are' if remaining != 1 else 'is'} not shown)")
             tools = " or ".join(f"{adapter.name}_group_open" for adapter in group_adapters)
+            hints = [getattr(adapter, "group_hint", "") for adapter in group_adapters]
             sections.append("## Group chats\n" + ("\n".join(lines) or "none") +
-                            f"\nThe list contains no message bodies. Use {tools} to open a group.")
+                            f"\nThe list contains no message bodies. Use {tools} to open a group." +
+                            "".join(" " + hint for hint in hints if hint))
         sections += [
             "## Conversation reports\n" + "\n".join(reports),
             "## Reminders\n" + "\n".join(

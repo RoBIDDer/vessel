@@ -593,7 +593,8 @@ class SessionRunner:
             if self.store.dry_run:
                 self.store.dry_run_log.skip("platform_action")
                 log.info("action=dry_run_would tool=%s scope=%s target=%s args=%s",
-                         call.name, scope.key, target if target is not None else "-", preview(call.arguments))
+                         call.name, scope.key, target if target is not None else "-",
+                         "[redacted]" if scope.kind == "group" else preview(call.arguments))
                 limits.actions += 1
                 return ToolResult({"dry_run": True})
         estimate = adapter.price(call)

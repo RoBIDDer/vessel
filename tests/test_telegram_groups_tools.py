@@ -1,4 +1,4 @@
-"""M16b bounded windows, fixed replies and the real adapter's core handoff."""
+"""Bounded group windows, fixed recipients and the real adapter's core handoff."""
 
 from __future__ import annotations
 
@@ -39,12 +39,12 @@ def test_windows_merge_context_and_incidental_mentions_only_complete_when_done(t
     platform.collect(NOW)
     scope = Scope("group", "telegram", GROUP)
     # Opening the same group again replaces the old selection without marking anything seen.
-    first = platform.execute(ToolCall("first", "telegram_group_open", {"group": GROUP, "mentions": 1,
+    first = platform.execute(ToolCall("first", "telegram_group_open", {"group": GROUP, "count": 0, "mentions": 1,
         "before": 0, "after": 0}), Scope("main"))
     assert first.data["mentions"] == 1 and first.data["earlier_mentions"] == 2
-    second = platform.execute(ToolCall("second", "telegram_group_open", {"group": GROUP, "mentions": 2,
+    second = platform.execute(ToolCall("second", "telegram_group_open", {"group": GROUP, "count": 2, "mentions": 2,
         "before": 2, "after": 1, "note": "my note"}), Scope("main"))
-    assert second.data == {"mentions": 3, "earlier_mentions": 0,
+    assert second.data == {"messages": 8, "unread_remaining": 1, "mentions": 3, "earlier_mentions": 0, "muted": False,
         "message": "This group will be processed after this session ends"}
     assert second.opened[0].note == "my note"
     events = platform.group_messages(scope)
@@ -52,10 +52,12 @@ def test_windows_merge_context_and_incidental_mentions_only_complete_when_done(t
     assert len({item.event_id for item in events}) == len(events) and all(item.is_group for item in events)
     assert not any(item.raw["gap"] for item in events)
     assert platform.group_listing()[0]["mentions"] == 3
-    assert platform.groups.mention(GROUP, "2") is not None
+    assert platform.groups.message(GROUP, "2") is not None
     platform.groups.data(NOW)["groups"][GROUP]["dropped"] = 4
     platform.conversation_done(scope)
-    assert not platform.group_listing() and platform.groups.data(NOW)["groups"][GROUP]["dropped"] == 0
+    remaining, = platform.group_listing()
+    assert remaining["unread"] == 1 and remaining["mentions"] == remaining["dropped"] == 0
+    assert remaining["newest_mention_at"] is None
     assert not platform.groups.windows
 
 
@@ -63,14 +65,14 @@ def test_topic_boundaries_order_gaps_and_zero_context(tmp_path: Path) -> None:
     items = [group_message(i, mention=i in {2, 6, 8}, thread=5 if i < 8 else 7) for i in range(1, 10)]
     transport = GroupTransport([[update(i, item=item) for i, item in enumerate(items, 1)]])
     platform = group_adapter(tmp_path, transport)
-    events = open_group(platform, mentions=3, before=0, after=0)
+    events = open_group(platform, count=0, mentions=3, before=0, after=0)
     assert [item.raw["label"] for item in events] == ["2", "6", "8"]
     assert [item.raw["gap"] for item in events] == [False, True, True]
     scope = Scope("group", "telegram", GROUP)
-    result = platform.execute(ToolCall("read", "telegram_group_read", {"mention": "6", "before": 100, "after": 100}), scope)
+    result = platform.execute(ToolCall("read", "telegram_group_read", {"message": "6", "before": 100, "after": 100}), scope)
     assert [item.raw["label"] for item in result.events] == ["1", "3", "4", "5", "7"]
     assert all(item.raw["label"] not in {"8", "9"} for item in result.events)
-    assert platform.execute(ToolCall("again", "telegram_group_read", {"mention": "6", "before": 100, "after": 100}), scope).data == {
+    assert platform.execute(ToolCall("again", "telegram_group_read", {"message": "6", "before": 100, "after": 100}), scope).data == {
         "read": 0, "message": "Nothing more in that range"}
 
 
@@ -78,15 +80,16 @@ def test_actual_window_limit_and_new_messages_after_open_remain_pending_until_sh
     transport = GroupTransport([[update(i, item=group_message(i, mention=i == 150))
                                  for i in range(start, start + 100)] for start in (1, 101, 201)])
     platform = group_adapter(tmp_path, transport)
-    events = open_group(platform, before=100, after=100)
+    events = open_group(platform, count=0, before=100, after=100)
     assert [item.raw["label"] for item in events] == [str(i) for i in range(50, 251)]
     transport.pages.append([update(301, item=group_message(301))])
     scope = Scope("group", "telegram", GROUP)
-    result = platform.execute(ToolCall("read", "telegram_group_read", {"mention": "150", "before": 100, "after": 100}), scope)
+    result = platform.execute(ToolCall("read", "telegram_group_read", {"message": "150", "before": 100, "after": 100}), scope)
     assert not result.events and result.data["read"] == 0
     platform.conversation_done(scope)
     assert platform.group_listing()[0]["mentions"] == 1
-    assert open_group(platform, before=0, after=0)[0].raw["label"] == "301"
+    assert platform.group_listing()[0]["unread"] == 100
+    assert open_group(platform, count=0, before=0, after=0)[0].raw["label"] == "301"
 
 
 def test_new_incidental_mention_becomes_replyable_and_photo_source_is_durable(tmp_path: Path) -> None:
@@ -95,53 +98,75 @@ def test_new_incidental_mention_becomes_replyable_and_photo_source_is_durable(tm
     open_group(platform, before=0, after=0)
     transport.pages.append([update(2, item=group_message(2, photo=[{"file_id": "photo-large", "width": 5, "height": 6}]))])
     scope = Scope("group", "telegram", GROUP)
-    result = platform.execute(ToolCall("read", "telegram_group_read", {"mention": "1", "before": 0, "after": 100}), scope)
+    result = platform.execute(ToolCall("read", "telegram_group_read", {"message": "1", "before": 0, "after": 100}), scope)
     assert [item.raw["label"] for item in result.events] == ["2"]
     assert result.events[0].raw["media"] == [{"kind": "telegram_photo", "conversation_id": GROUP,
         "event_id": GROUP + ":2", "file_id": "photo-large", "group": True}]
-    assert not platform.execute(ToolCall("reply", "telegram_group_reply", {"mention": "2", "text": "answer"}), scope).error
+    assert not platform.execute(ToolCall("reply", "telegram_group_reply", {"reply_to": "2", "text": "answer"}), scope).error
     platform.conversation_done(scope)
     assert not platform.group_listing()
 
 
 @pytest.mark.parametrize("name,args", [
+    ("telegram_group_list", {"group": GROUP}),
+    ("telegram_group_mute", {"group": GROUP}),
+    ("telegram_group_mute", {"muted": True}),
+    ("telegram_group_mute", {"group": int(GROUP), "muted": True}),
+    ("telegram_group_mute", {"group": "-01", "muted": False}),
+    ("telegram_group_mute", {"group": GROUP, "muted": 1}),
+    ("telegram_group_mute", {"group": GROUP, "muted": "false"}),
+    ("telegram_group_open", {"group": GROUP, "count": -1}),
+    ("telegram_group_open", {"group": GROUP, "count": 101}),
+    ("telegram_group_open", {"group": GROUP, "count": True}),
     ("telegram_group_open", {"group": GROUP, "mentions": 0}),
     ("telegram_group_open", {"group": GROUP, "mentions": 51}),
     ("telegram_group_open", {"group": GROUP, "mentions": True}),
     ("telegram_group_open", {"group": GROUP, "before": -1}),
     ("telegram_group_open", {"group": GROUP, "after": 101}),
     ("telegram_group_open", {"group": GROUP, "note": "x" * 501}),
-    ("telegram_group_read", {"mention": "1", "before": False, "after": 1}),
-    ("telegram_group_read", {"mention": "1", "before": 1}),
-    ("telegram_group_reply", {"mention": 1, "text": "hello"}),
-    ("telegram_group_reply", {"mention": "1", "text": "😀" * 2049}),
-    ("telegram_group_reply", {"mention": "1", "text": "😀" * 513, "images": ["d1"]}),
-    ("telegram_group_reply", {"mention": "1", "images": ["d1"] * 11}),
-    ("telegram_group_reply", {"mention": "1", "text": ""}),
+    ("telegram_group_read", {"message": "1", "before": False, "after": 1}),
+    ("telegram_group_read", {"message": "1", "before": 1}),
+    ("telegram_group_read", {"mention": "1", "before": 0, "after": 0}),
+    ("telegram_group_read", {"message": "0", "before": 1, "after": 1}),
+    ("telegram_group_read", {"message": 1, "before": 1, "after": 1}),
+    ("telegram_group_reply", {"mention": "1", "text": "hello"}),
+    ("telegram_group_reply", {"reply_to": None, "text": "hello"}),
+    ("telegram_group_reply", {"reply_to": "01", "text": "hello"}),
+    ("telegram_group_reply", {"reply_to": "１", "text": "hello"}),
+    ("telegram_group_reply", {"reply_to": "-1", "text": "hello"}),
+    ("telegram_group_reply", {"reply_to": 1, "text": "hello"}),
+    ("telegram_group_reply", {"reply_to": "1", "text": "😀" * 2049}),
+    ("telegram_group_reply", {"reply_to": "1", "text": "😀" * 513, "images": ["d1"]}),
+    ("telegram_group_reply", {"reply_to": "1", "images": ["d1"] * 11}),
+    ("telegram_group_reply", {"reply_to": "1", "text": ""}),
 ])
 def test_group_tool_validation_is_strict(tmp_path: Path, name: str, args: Json) -> None:
     platform = group_adapter(tmp_path, GroupTransport())
     assert platform.validate(ToolCall("bad", name, args)) is not None
 
 
-def test_wrong_group_unshown_mention_no_mentions_and_wrong_scope_fail_without_send(tmp_path: Path) -> None:
+def test_wrong_group_unshown_message_and_wrong_scope_fail_but_read_group_can_reopen(tmp_path: Path) -> None:
     transport = GroupTransport([[update(1, item=group_message(1)), update(2, item=group_message(2, group=OTHER_GROUP))]])
     platform = group_adapter(tmp_path, transport, configured=[GROUP, OTHER_GROUP])
     open_group(platform, before=0, after=0)
     scope = Scope("group", "telegram", GROUP)
     for label in ("2", "999"):
-        assert platform.execute(ToolCall("reply", "telegram_group_reply", {"mention": label, "text": "hello"}), scope).error
+        assert platform.execute(ToolCall("reply", "telegram_group_reply", {"reply_to": label, "text": "hello"}), scope).error
     assert platform.execute(ToolCall("wrong", "telegram_group_open", {"group": NEW_GROUP}), Scope("main")).data == (
         "Unknown Telegram group; choose a listed group")
     assert platform.execute(ToolCall("wrong", "telegram_group_open", {"group": GROUP}), scope).error
-    assert platform.execute(ToolCall("wrong", "telegram_group_reply", {"mention": "1", "text": "hello"}), Scope("main")).error
-    assert platform.execute(ToolCall("wrong", "telegram_group_reply", {"mention": "1", "text": "hello",
+    assert platform.execute(ToolCall("wrong", "telegram_group_reply", {"reply_to": "1", "text": "hello"}), Scope("main")).error
+    assert platform.execute(ToolCall("wrong", "telegram_group_reply", {"reply_to": "1", "text": "hello",
         "conversation_id": OTHER_GROUP}), scope).error
     platform.conversation_done(scope)
-    assert platform.execute(ToolCall("open", "telegram_group_open", {"group": GROUP}), Scope("main")).data == "No new mentions in this group"
+    assert platform.execute(ToolCall("direct", "telegram_group_reply", {"text": "hello"}), scope).error
+    reopened = platform.execute(ToolCall("open", "telegram_group_open", {"group": GROUP}), Scope("main"))
+    assert not reopened.error and reopened.data["messages"] == 1 and reopened.data["mentions"] == 0
+    assert platform.groups.message(GROUP, "1") is None
+    assert platform.group_messages(scope)[0].raw["label"] == "1"
     assert not any("/send" in call[1] for call in transport.calls)
     specs = [tool for tool in platform.public_tools() + platform.group_tools() if "_group_" in tool.name]
-    assert len(specs) == 3 and all(tool.price_usd == 0 for tool in specs)
+    assert len(specs) == 5 and all(tool.price_usd == 0 for tool in specs)
     assert next(tool for tool in specs if tool.name.endswith("reply")).writes
 
 
@@ -168,7 +193,7 @@ def test_anonymous_sender_never_verifies_owner_even_with_numeric_collision(
     platform = group_adapter(tmp_path, transport)
     platform.owner_id = OWNER
     events = open_group(platform)
-    assert not platform.group_listing()[0]["owner_mentioned"]
+    assert not platform.group_listing()[0]["owner_mentioned"] and not platform.group_listing()[0]["owner_active"]
     rendered = group_message_body([event_data(event) for event in events], replace(config, owner={"telegram": OWNER}))
     assert " (anonymous)" in rendered and "(owner" not in rendered
 
@@ -178,7 +203,7 @@ def test_all_send_methods_reply_under_mention_in_original_topic_and_record_own_m
     transport = GroupTransport([[update(item=group_message(thread=8))]])
     platform = group_adapter(tmp_path, transport)
     open_group(platform)
-    result = platform.execute(ToolCall("reply", "telegram_group_reply", {"mention": "1", "text": "answer",
+    result = platform.execute(ToolCall("reply", "telegram_group_reply", {"reply_to": "1", "text": "answer",
         "images": [f"d{i}" for i in range(count)]}), Scope("group", "telegram", GROUP))
     assert not result.error and set(platform.data.get("contacts", {})) == set()
     expected = {"message_id": 1, "allow_sending_without_reply": True}
@@ -211,7 +236,7 @@ def test_group_error_table_and_new_paths_redact_tokens(tmp_path: Path, says: str
     platform = group_adapter(tmp_path, transport)
     open_group(platform)
     with pytest.raises(TelegramError) as caught:
-        platform.execute(ToolCall("send", "telegram_group_reply", {"mention": "1", "text": "hello"}), Scope("group", "telegram", GROUP))
+        platform.execute(ToolCall("send", "telegram_group_reply", {"reply_to": "1", "text": "hello"}), Scope("group", "telegram", GROUP))
     signal = platform.classify_error(caught.value)
     assert (signal.kind, signal.outcome) == (expected, outcome)
     assert signal.target == (GROUP if expected == "target_stop" else None)
@@ -226,13 +251,13 @@ def test_migration_error_routes_next_request_to_new_id_and_keeps_open_state(tmp_
     platform = group_adapter(tmp_path, transport)
     open_group(platform)
     scope = Scope("group", "telegram", GROUP)
-    call = ToolCall("reply", "telegram_group_reply", {"mention": "1", "text": "hello"})
+    call = ToolCall("reply", "telegram_group_reply", {"reply_to": "1", "text": "hello"})
     with pytest.raises(TelegramError) as caught:
         platform.execute(call, scope)
     signal = platform.classify_error(caught.value)
     assert signal.kind == "none" and signal.outcome == "not_sent" and TOKEN not in signal.says
     assert platform.groups.data(NOW)["aliases"][NEW_GROUP] == GROUP
-    assert platform.groups.mention(GROUP, "1") is not None
+    assert platform.groups.message(GROUP, "1") is not None
     platform.execute(call, scope)
     assert transport.body()["chat_id"] == NEW_GROUP
     assert groups.load(platform.groups.path, NOW, dry_run=True)["aliases"][NEW_GROUP] == GROUP
@@ -263,7 +288,7 @@ def test_saved_migration_alias_respects_configured_ids_after_restart_through_rep
     restarted = group_adapter(tmp_path, transport, configured=configured)
     events = open_group(restarted, identity=canonical, before=0, after=0)
     assert [(event.conversation_id, event.event_id) for event in events] == [(canonical, NEW_GROUP + ":10")]
-    sent = restarted.execute(ToolCall("reply", "telegram_group_reply", {"mention": "10", "text": "answer"}),
+    sent = restarted.execute(ToolCall("reply", "telegram_group_reply", {"reply_to": "10", "text": "answer"}),
                              Scope("group", "telegram", canonical))
     assert not sent.error and transport.calls[-1][1].endswith("/sendMessage")
     assert transport.body() == {"chat_id": NEW_GROUP,
@@ -281,7 +306,7 @@ def test_sent_file_failure_is_success_and_does_not_log_body_or_secret(
         raise OSError(TOKEN)
 
     monkeypatch.setattr(groups, "write_json", fail)
-    sent = platform.execute(ToolCall("reply", "telegram_group_reply", {"mention": "1", "text": "private-answer-marker"}),
+    sent = platform.execute(ToolCall("reply", "telegram_group_reply", {"reply_to": "1", "text": "private-answer-marker"}),
                             Scope("group", "telegram", GROUP))
     assert not sent.error and "telegram_group_sent_save_failed" in caplog.text
     assert TOKEN not in caplog.text and "private-answer-marker" not in caplog.text
@@ -318,12 +343,12 @@ def test_group_stop_does_not_stop_other_groups_or_private_replies(tmp_path: Path
     for scope in scopes:
         run.store.data["session_rounds"][scope.key] = "example-round"
     spec = next(tool for tool in platform.group_tools() if tool.writes)
-    first = run.engine.sessions._platform(ToolCall("one", "telegram_group_reply", {"mention": "1", "text": "answer"}),
+    first = run.engine.sessions._platform(ToolCall("one", "telegram_group_reply", {"reply_to": "1", "text": "answer"}),
         scopes[0], platform, spec, [], NOW, Limits())
     assert first.error and run.engine.backoff.stopped("telegram", GROUP, NOW)
     assert not run.engine.backoff.stopped("telegram", OTHER_GROUP, NOW)
     assert not run.engine.backoff.stopped("telegram", PERSON, NOW)
-    second = run.engine.sessions._platform(ToolCall("two", "telegram_group_reply", {"mention": "2", "text": "answer"}),
+    second = run.engine.sessions._platform(ToolCall("two", "telegram_group_reply", {"reply_to": "2", "text": "answer"}),
         scopes[1], platform, spec, [], NOW, Limits())
     dm_spec = next(tool for tool in platform.conversation_tools() if tool.writes)
     private = run.engine.sessions._platform(ToolCall("three", "telegram_dm_reply", {"text": "answer"}),
@@ -336,8 +361,8 @@ def test_second_group_open_replaces_selection_and_clears_previous_note(
     transport = GroupTransport([[update(i, item=group_message(i)) for i in range(1, 4)]])
     platform = group_adapter(tmp_path / "runtime", transport)
     run = runtime(adapters={"telegram": platform}, script=[
-        reply("telegram_group_open", group=GROUP, mentions=3, before=0, after=0, note="old-note-marker"),
-        reply("telegram_group_open", group=GROUP, mentions=1, before=0, after=0), ChatResult(), ChatResult()])
+        reply("telegram_group_open", group=GROUP, count=0, mentions=3, before=0, after=0, note="old-note-marker"),
+        reply("telegram_group_open", group=GROUP, count=0, mentions=1, before=0, after=0), ChatResult(), ChatResult()])
     run.engine.run(NOW)
     group_prompt = starts(run)[-1]
     assert "[3]" in group_prompt and "[1]" not in group_prompt and "[2]" not in group_prompt
@@ -352,8 +377,8 @@ def test_open_and_read_fetch_failures_use_collected_context_without_logging_cont
     platform = group_adapter(tmp_path, transport)
     platform.collect(NOW)
     transport.queue("getUpdates", TransportError(TOKEN), TransportError(TOKEN))
-    assert [event.raw["label"] for event in open_group(platform, before=0, after=0)] == ["2"]
-    result = platform.execute(ToolCall("read", "telegram_group_read", {"mention": "2", "before": 1, "after": 1}),
+    assert [event.raw["label"] for event in open_group(platform, count=0, before=0, after=0)] == ["2"]
+    result = platform.execute(ToolCall("read", "telegram_group_read", {"message": "2", "before": 1, "after": 1}),
                               Scope("group", "telegram", GROUP))
     assert [event.raw["label"] for event in result.events] == ["1", "3"]
     assert "group_open_fetch_failed" in caplog.text and "group_read_fetch_failed" in caplog.text
@@ -367,10 +392,10 @@ def test_heartbeat_full_group_and_private_flow_read_image_reply_and_no_body_leak
         update(2, item=group_message(2, photo=[{"file_id": "photo", "width": 2, "height": 3}])), update(3)]])
     platform = group_adapter(tmp_path / "runtime", transport)
     run = runtime(settings=replace(config, owner={"telegram": OWNER}), adapters={"telegram": platform}, script=[
-        reply("telegram_group_open", group=GROUP, before=0, after=0),
+        reply("telegram_group_open", group=GROUP, count=0, before=0, after=0),
         reply("telegram_dm_open", conversation=PERSON), ChatResult(), ChatResult(),
-        reply("telegram_group_read", mention="2", before=1, after=1), reply("image_view", ref="x1"),
-        reply("telegram_group_reply", mention="2", text="group answer"), ChatResult()])
+        reply("telegram_group_read", message="2", before=1, after=1), reply("image_view", ref="x1"),
+        reply("telegram_group_reply", reply_to="2", text="group answer"), ChatResult()])
 
     def before_model() -> None:
         if len(run.provider.calls) == 4:
@@ -404,7 +429,7 @@ def test_only_shown_group_messages_are_archived_without_contact_or_state_bodies(
     transport = GroupTransport([[update(i, item=group_message(i, mention=i == 2)) for i in range(1, 4)]])
     platform = group_adapter(tmp_path / "runtime", transport)
     run = runtime(adapters={"telegram": platform}, script=[
-        reply("telegram_group_open", group=GROUP, before=0, after=0), ChatResult(), ChatResult()])
+        reply("telegram_group_open", group=GROUP, count=0, before=0, after=0), ChatResult(), ChatResult()])
     run.engine.run(NOW)
     incoming = [row for row in records(run) if row["direction"] == "in"]
     assert [row["payload"]["event_id"] for row in incoming] == [GROUP + ":2"]
@@ -420,7 +445,7 @@ def test_interruption_keeps_mentions_and_own_reply_survives_restart_without_dupl
     transport = GroupTransport([[update(item=group_message())]])
     platform = group_adapter(tmp_path / "runtime", transport)
     script = [reply("telegram_group_open", group=GROUP), ChatResult(),
-        reply("telegram_group_reply", mention="1", text="one answer"),
+        reply("telegram_group_reply", reply_to="1", text="one answer"),
         ProviderError("rejected") if failure == "model" else replace(reply("do_nothing"), cost_usd=float(config.usd_per_month))]
     run = runtime(adapters={"telegram": platform}, script=script)
     first = run.engine.run(NOW)
@@ -429,7 +454,7 @@ def test_interruption_keeps_mentions_and_own_reply_survives_restart_without_dupl
     restarted_platform = group_adapter(run.data_dir, restarted_transport)
     restarted = runtime(adapters={"telegram": restarted_platform}, data_dir=run.data_dir, script=[
         reply("telegram_group_open", group=GROUP), ChatResult(),
-        reply("telegram_group_reply", mention="1", text="one answer"), ChatResult()])
+        reply("telegram_group_reply", reply_to="1", text="one answer"), ChatResult()])
     restarted.engine.budget.limit += 20
     restarted.engine.run(NOW + timedelta(minutes=10))
     assert "you: one answer" in starts(restarted)[-1]
@@ -450,7 +475,7 @@ def test_uncertain_group_send_is_cached_once_without_blocking_or_secret_leak(
     scope = Scope("group", "telegram", GROUP)
     run.store.data["session_rounds"][scope.key] = "example-round"
     spec = next(tool for tool in platform.group_tools() if tool.writes)
-    call = ToolCall("send", "telegram_group_reply", {"mention": "1", "text": "answer"})
+    call = ToolCall("send", "telegram_group_reply", {"reply_to": "1", "text": "answer"})
     first = run.engine.sessions._platform(call, scope, platform, spec, [], NOW, Limits())
     second = run.engine.sessions._platform(call, scope, platform, spec, [], NOW, Limits())
     assert first.error and first.data["error"] == "result_unknown" and first.data == second.data

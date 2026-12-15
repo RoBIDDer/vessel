@@ -371,7 +371,7 @@ def test_legacy_state_and_version(tmp_path: Path) -> None:
     del state["dream"]
     write_json(tmp_path / "state.json", state)
     assert StateStore(tmp_path).data["dream"] == initial_state()["dream"]
-    assert tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]["version"] == __version__ == "0.21.0"
+    assert tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]["version"] == __version__ == "0.22.0"
     assert "## 0.8.0\n" in (ROOT / "UPDATES.md").read_text(encoding="utf-8")
 
 

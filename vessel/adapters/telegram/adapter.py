@@ -1,4 +1,4 @@
-"""Free private messaging with durable collection and explicit inbox opens."""
+"""Free private and group messaging with durable collection and explicit inbox opens."""
 
 from __future__ import annotations
 
@@ -36,6 +36,8 @@ class TelegramAdapter:
     can_reconcile = False
     private_hint = ('Telegram shows unread counts. A message that is only "/start" '
                     'is the button people press to begin a chat.')
+    group_hint = ("Use telegram_group_list to find known groups, including quiet ones, "
+                  "and telegram_group_mute to mute or unmute a group.")
 
     def __init__(self, settings: Json, data_dir: Path, token: str, transport: Transport | None = None, *,
                  clock: Callable[[], datetime] = utcnow,
@@ -58,6 +60,10 @@ class TelegramAdapter:
     def _group_store(self) -> groups.GroupStore:
         self.groups.dry_run = self.dry_run
         return self.groups
+
+    def _muted_groups(self) -> set[str]:
+        values = self.data.get("muted_groups", [])
+        return {value for value in values if groups.valid_id(value)} if isinstance(values, list) else set()
 
     def _identity(self) -> tuple[str, str]:
         if self._bot is None:
@@ -181,31 +187,40 @@ class TelegramAdapter:
             ToolSpec("telegram_dm_contacts", "List recent contacts. Telegram only lets you message people who have first messaged you.",
                      schema({}, []), price_usd=0)]
         if self.groups.enabled:
-            tools.append(ToolSpec("telegram_group_open", "Open new mentions in a listed group. Bodies stay out of the main session; "
-                "a group session runs after this session ends. Before/after are the number of messages around EACH mention, "
-                "in the same topic; more context spends more allowance. The optional note is shown inside that group session.",
-                schema({"group": {"type": "string"}, "mentions": {"type": "integer", "minimum": 1, "maximum": 50, "default": 5},
+            tools.append(ToolSpec("telegram_group_open", "Open any known group, even with no new messages. "
+                "A separate group session receives message bodies and your optional note after this session ends. "
+                "Use count for recent messages and mentions for unread mentions with before/after context in the same topic. "
+                "More context spends more allowance.",
+                schema({"group": {"type": "string"}, "count": {"type": "integer", "minimum": 0, "maximum": 100, "default": 20},
+                        "mentions": {"type": "integer", "minimum": 1, "maximum": 50, "default": 5},
                         "before": {"type": "integer", "minimum": 0, "maximum": 100, "default": 10},
                         "after": {"type": "integer", "minimum": 0, "maximum": 100, "default": 10},
                         "note": {"type": "string", "maxLength": 500}}, ["group"]), price_usd=0))
+            tools.append(ToolSpec("telegram_group_list", "List up to 50 known groups by latest activity, even with no unread messages.",
+                                  schema({}, []), price_usd=0))
+            tools.append(ToolSpec("telegram_group_mute", "Mute or unmute a known group. While awake, any new message in an "
+                "unmuted group can wake you. In muted groups only mentions and replies to you can wake you.",
+                schema({"group": {"type": "string"}, "muted": {"type": "boolean"}}, ["group", "muted"]), price_usd=0))
         return tools
 
     def group_tools(self) -> list[ToolSpec]:
         if not self.groups.enabled:
             return []
-        return [ToolSpec("telegram_group_read", "Read more around a mention already shown in this group session. "
-                "Mention is the message number in brackets; before/after each allow 0-100 messages in the same topic. "
+        return [ToolSpec("telegram_group_read", "Read more around any message shown in this group session. "
+                "Use the message number in brackets. Before/after each allow 0-100 messages in the same topic. "
                 "Only messages not yet shown are returned; more context spends more allowance.",
-                schema({"mention": {"type": "string"}, "before": {"type": "integer", "minimum": 0, "maximum": 100},
-                        "after": {"type": "integer", "minimum": 0, "maximum": 100}}, ["mention", "before", "after"]), price_usd=0),
-            ToolSpec("telegram_group_reply", "Reply under a mention already shown in this group session. Code fixes the group. "
-                "Plain text only; maximum 4096 UTF-16 code units, or 1024 with up to 10 images (drawing IDs or names).",
-                schema({"mention": {"type": "string"}, "text": {"type": "string"},
-                        "images": {"type": "array", "items": {"type": "string"}, "maxItems": 10}}, ["mention"]),
+                schema({"message": {"type": "string"}, "before": {"type": "integer", "minimum": 0, "maximum": 100},
+                        "after": {"type": "integer", "minimum": 0, "maximum": 100}}, ["message", "before", "after"]), price_usd=0),
+            ToolSpec("telegram_group_reply", "Send to this group. Set reply_to to any message number shown in this session "
+                "or omit it to post directly. Direct posts use the shared topic if all shown messages are in one topic. "
+                "Send text, images or both. Plain text allows 4096 UTF-16 code units, or 1024 with up to 10 images "
+                "(drawing IDs or names).",
+                schema({"reply_to": {"type": "string"}, "text": {"type": "string"},
+                        "images": {"type": "array", "items": {"type": "string"}, "maxItems": 10}}, []),
                 writes=True, price_usd=0)]
 
     def group_listing(self) -> list[Json]:
-        return self._group_store().listing(aware(self.clock()), self.owner_id)
+        return self._group_store().listing(aware(self.clock()), self.owner_id, self._muted_groups())
 
     def group_messages(self, scope: Scope) -> tuple[InboundEvent, ...]:
         if scope.kind != "group" or scope.platform != self.name:
@@ -229,9 +244,20 @@ class TelegramAdapter:
         args = call.arguments
         if not isinstance(args, dict):
             return "Telegram tool arguments must be an object"
+        if call.name == "telegram_group_list" and args:
+            return "Group list takes no arguments"
+        if call.name in {"telegram_group_open", "telegram_group_mute"}:
+            if not groups.valid_id(args.get("group")):
+                return "Group must be a known Telegram group ID"
+        if call.name == "telegram_group_mute":
+            if type(args.get("muted")) is not bool or set(args) - {"group", "muted"}:
+                return "Provide a group and a boolean muted value"
         if call.name == "telegram_group_open":
-            if not isinstance(args.get("group"), str):
-                return "Group must be a listed Telegram group"
+            if set(args) - {"group", "count", "mentions", "before", "after", "note"}:
+                return "Unexpected group open argument"
+            count = args.get("count", 20)
+            if type(count) is not int or not 0 <= count <= 100:
+                return "Count must be an integer from 0 to 100"
             count = args.get("mentions", 5)
             if type(count) is not int or not 1 <= count <= 50:
                 return "Mentions must be an integer from 1 to 50"
@@ -241,9 +267,14 @@ class TelegramAdapter:
                 if type(count) is not int or not 0 <= count <= 100:
                     return "Before and after must be integers from 0 to 100"
         if call.name in {"telegram_group_read", "telegram_group_reply"}:
-            mention = args.get("mention")
-            if not isinstance(mention, str) or not mention.isascii() or not mention.isdigit() or mention.startswith("0"):
-                return "Mention must be a message number shown in this group session"
+            reading = call.name == "telegram_group_read"
+            fields = {"message", "before", "after"} if reading else {"reply_to", "text", "images"}
+            if set(args) - fields - {"conversation_id"}:
+                return "Unexpected group tool argument"
+            if reading or "reply_to" in args:
+                label = args.get("message" if reading else "reply_to")
+                if not isinstance(label, str) or not label.isascii() or not label.isdigit() or label.startswith("0"):
+                    return "Provide a message number shown in this group session"
         if call.name in {"telegram_dm_open", "telegram_dm_read_more"}:
             count = args.get("count", 10 if call.name == "telegram_dm_open" else None)
             if type(count) is not int or count < 1:
@@ -349,32 +380,50 @@ class TelegramAdapter:
         store = self._group_store()
         args = call.arguments
         now = aware(self.clock())
-        if call.name == "telegram_group_open":
+        if not store.enabled:
+            return ToolResult("Telegram groups are disabled", error=True, cost_usd=0)
+        if call.name in {"telegram_group_open", "telegram_group_list", "telegram_group_mute"}:
             if scope.kind != "main":
                 return ToolResult("This tool is only available in the main session", error=True, cost_usd=0)
+            muted = self._muted_groups()
+            if call.name == "telegram_group_list":
+                return ToolResult({"groups": store.known(now, muted), "total": len(store.allowed_ids(now))}, cost_usd=0)
             identity = args["group"]
             if not store.allows(identity):
                 return ToolResult("Unknown Telegram group; choose a listed group", error=True, cost_usd=0)
+            if call.name == "telegram_group_mute":
+                if self.dry_run:
+                    return ToolResult({"dry_run": True}, cost_usd=0)
+                if args["muted"]:
+                    muted.add(identity)
+                else:
+                    muted.discard(identity)
+                self.data["muted_groups"] = sorted(muted)
+                return ToolResult({"group": identity, "muted": args["muted"]}, cost_usd=0)
             try:
                 self._fetch()
             except Exception:
                 log.info("action=telegram_group_open_fetch_failed")
-            count, earlier = store.open(identity, args.get("mentions", 5), args.get("before", 10), args.get("after", 10), now)
-            if not count:
-                return ToolResult("No new mentions in this group", error=True, cost_usd=0)
-            return ToolResult({"mentions": count, "earlier_mentions": earlier,
+            stats = store.open(identity, count=args.get("count", 20), mentions=args.get("mentions", 5),
+                               before=args.get("before", 10), after=args.get("after", 10), now=now)
+            if stats is None:
+                return ToolResult("Unknown Telegram group; choose a listed group", error=True, cost_usd=0)
+            return ToolResult({"messages": stats["shown_messages"], "unread_remaining": stats["unread_remaining"],
+                "mentions": stats["mentions"], "earlier_mentions": stats["earlier_mentions"], "muted": identity in muted,
                 "message": "This group will be processed after this session ends"}, cost_usd=0,
                 opened=(OpenedConversation(identity, "", args.get("note") or None, kind="group"),))
         identity = scope.conversation_id
         if (scope.kind != "group" or scope.platform != self.name or not store.allows(identity)
-                or args.get("conversation_id", identity) != identity):
+                or identity not in store.windows or args.get("conversation_id", identity) != identity):
             return ToolResult("Telegram group recipient does not match the session", error=True, cost_usd=0)
         if call.name not in {"telegram_group_read", "telegram_group_reply"}:
             return ToolResult("Unknown Telegram tool", error=True, cost_usd=0)
-        anchor = store.mention(identity, args["mention"])
-        if anchor is None:
-            return ToolResult("Mention was not shown in this group session", error=True, cost_usd=0)
+        label = args["message"] if call.name == "telegram_group_read" else args.get("reply_to")
+        anchor = store.message(identity, label) if label is not None else None
+        if label is not None and anchor is None:
+            return ToolResult("Message was not shown in this group session", error=True, cost_usd=0)
         if call.name == "telegram_group_read":
+            assert anchor is not None
             try:
                 self._fetch()
             except Exception:
@@ -384,15 +433,19 @@ class TelegramAdapter:
                               events=events, cost_usd=0)
         if self.dry_run:
             return ToolResult({"dry_run": True}, cost_usd=0)
-        params: Json = {"reply_parameters": {"message_id": anchor["message_id"], "allow_sending_without_reply": True}}
-        if anchor["thread_id"] is not None:
-            params["message_thread_id"] = anchor["thread_id"]
-        group = store.data(now)["groups"][identity]
+        params: Json = {}
+        if anchor is not None:
+            params["reply_parameters"] = {"message_id": anchor["message_id"], "allow_sending_without_reply": True}
+        thread_id = anchor["thread_id"] if anchor is not None else store.windows[identity].thread_id
+        if thread_id is not None:
+            params["message_thread_id"] = thread_id
+        chat_id = store.data(now)["groups"].get(identity, {}).get("chat_id", identity)
         text, images = args.get("text", ""), args.get("images", [])
-        result = self._send_request(group["chat_id"], identity, text, images, params)
+        result = self._send_request(chat_id, identity, text, images, params)
         number = result.data["message_id"]
         try:
-            store.sent(identity, number[0] if isinstance(number, list) else number, self._identity()[0], text, images, anchor, now)
+            store.sent(identity, number[0] if isinstance(number, list) else number, self._identity()[0],
+                       text, images, anchor, now, thread_id=thread_id)
         except Exception:
             log.info("action=telegram_group_sent_save_failed")
         return result

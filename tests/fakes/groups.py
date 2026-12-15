@@ -44,12 +44,13 @@ class GroupAdapter(FakeAdapter):
     def group_tools(self) -> list[ToolSpec]:
         if not self.enabled:
             return []
-        properties = {"mention": {"type": "string"}, "text": {"type": "string"},
+        properties = {"reply_to": {"type": "string"}, "text": {"type": "string"},
                       **{alias: {"type": "string"} for alias in ALIASES}}
-        return [ToolSpec(f"{self.name}_group_reply", "Reply to a group mention", {
-                    "type": "object", "properties": properties, "required": ["mention", *sorted(ALIASES)]}, writes=True),
-                ToolSpec(f"{self.name}_group_read", "Read around a group mention", {
-                    "type": "object", "properties": {"mention": {"type": "string"}}})]
+        return [ToolSpec(f"{self.name}_group_reply", "Post or reply in a group", {
+                    "type": "object", "properties": properties, "required": sorted(ALIASES)}, writes=True),
+                ToolSpec(f"{self.name}_group_read", "Read around a group message", {
+                    "type": "object", "properties": {"message": {"type": "string"}, "before": {"type": "integer"},
+                    "after": {"type": "integer"}}, "required": ["message", "before", "after"]})]
 
     def group_listing(self) -> list[Json]:
         return [{"conversation": conversation, "title": 'Book "club"', "mentions": 1,

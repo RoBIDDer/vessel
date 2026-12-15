@@ -145,7 +145,7 @@ def test_group_end_to_end_archive_before_model_reports_and_no_public_leak(
     mention = group_event(author=OWNER)
     adapter = GroupAdapter(messages={GROUP: (context, mention)})
     run = runtime(settings=group_settings(config), adapters={"telegram": adapter}, script=[
-        open_group(), ChatResult(), reply("telegram_group_reply", mention="5127", text="group-answer-marker"), ChatResult()])
+        open_group(), ChatResult(), reply("telegram_group_reply", reply_to="5127", text="group-answer-marker"), ChatResult()])
 
     def before_model() -> None:
         if len(run.provider.calls) == 2:
@@ -197,7 +197,7 @@ def test_dm_then_groups_in_open_order_and_same_id_does_not_collide(runtime: Runt
 def test_interrupted_group_not_done_and_identical_reply_is_not_resent(
         runtime: RuntimeFactory, config: InstanceConfig, failure: str) -> None:
     adapter = GroupAdapter()
-    script = [open_group(), ChatResult(), reply("telegram_group_reply", mention="5127", text="one answer")]
+    script = [open_group(), ChatResult(), reply("telegram_group_reply", reply_to="5127", text="one answer")]
     script.append(ProviderError("rejected") if failure == "model" else ChatResult())
     run = runtime(settings=group_settings(config), adapters={"telegram": adapter}, script=script)
     if failure == "budget":
@@ -210,7 +210,7 @@ def test_interrupted_group_not_done_and_identical_reply_is_not_resent(
     # Recreate the runtime from disk, funding the fake allowance for the budget case.
     restored_adapter = GroupAdapter(messages=deepcopy(adapter.messages))
     restored = runtime(settings=group_settings(config), adapters={"telegram": restored_adapter}, data_dir=run.data_dir,
-        script=[open_group(), ChatResult(), reply("telegram_group_reply", mention="5127", text="one answer"), ChatResult()])
+        script=[open_group(), ChatResult(), reply("telegram_group_reply", reply_to="5127", text="one answer"), ChatResult()])
     restored.engine.budget.limit += 20
     restored.engine.run(NOW + timedelta(minutes=10))
     assert len(restored_adapter.completed) == 1 and not adapter.completed
@@ -267,6 +267,7 @@ def test_group_tools_fixed_recipient_memory_and_subconscious_isolation(
         dream=replace(run.config.dream, enabled=True)), has_groups=True)
     assert INTUITION_NOTE not in system and "Everyone in the group can read what you send." in system
     assert "Use telegram_group_read" in system and "groups/<platform>-<id>/ is for things" in system
+    assert "reply to any message shown" in system and "post directly" in system
     direct = user_prompt(scope, NOW, run.config.zone, run.engine.budget.view(NOW), backend.contents,
                          ["private-history-marker"], [], [], [], [], config=run.config,
                          intuition="private feeling", back_online="private-offline-marker")
@@ -282,7 +283,7 @@ def test_group_read_more_archived_formatted_and_photo_view_and_save(
     adapter = GroupAdapter()
     adapter.read_events = (more,)
     run = runtime(settings=group_settings(config), adapters={"telegram": adapter}, script=[open_group(), ChatResult(),
-        reply("telegram_group_read", mention="5127"), reply("image_view", ref="x1"),
+        reply("telegram_group_read", message="5127", before=1, after=1), reply("image_view", ref="x1"),
         reply("sticker_save", ref="x1", name="example-group-photo", shows="A fictional photo", use_when="A group greeting"), ChatResult()])
     run.engine.run(NOW)
     transcript = run.provider.calls[-1][0]
@@ -313,15 +314,27 @@ def test_group_read_rejects_wrong_scope_before_archive_or_additional_events(
     assert not run.engine.sessions.additional_events and not run.store.data["seen"] and records(run) == []
 
 
-@pytest.mark.parametrize("bad", ["empty", "error", "conversation", "platform", "kind", "flag", "archive"])
-def test_failed_or_empty_open_skips_group_and_continues_next(
+def test_empty_group_runs_before_next_opened_group(runtime: RuntimeFactory) -> None:
+    other = "-1001234567891"
+    adapter = GroupAdapter(messages={GROUP: (), other: (group_event(conversation=other),)})
+    run = runtime(adapters={"telegram": adapter}, script=[
+        open_group(), open_group(other), ChatResult(), ChatResult(), ChatResult()])
+    run.engine.run(NOW)
+    assert [scope.conversation_id for scope in adapter.completed] == [GROUP, other]
+    _, empty, populated = starts(run)
+    assert "none (you opened this group yourself)" in empty and "<<<\n>>>" not in empty
+    assert "group-body-marker" not in empty and "group-body-marker" in populated
+
+
+@pytest.mark.parametrize("bad", ["error", "conversation", "platform", "kind", "flag", "archive"])
+def test_failed_open_skips_group_and_continues_next(
         runtime: RuntimeFactory, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture, bad: str) -> None:
     caplog.set_level(logging.INFO)
     other = "-1001234567891"
     first = group_event()
     changes = {"conversation": {"conversation_id": other}, "platform": {"platform": "x"},
                "kind": {"kind": "dm"}, "flag": {"is_group": False}}
-    bad_messages = () if bad == "empty" else OSError("private failure detail") if bad == "error" else (replace(first, **changes.get(bad, {})),)
+    bad_messages = OSError("private failure detail") if bad == "error" else (replace(first, **changes.get(bad, {})),)
     adapter = GroupAdapter(messages={GROUP: bad_messages, other: (group_event(conversation=other),)})
     run = runtime(adapters={"telegram": adapter}, script=[open_group(), open_group(other), ChatResult(), ChatResult()])
     if bad == "archive":
@@ -336,7 +349,7 @@ def test_failed_or_empty_open_skips_group_and_continues_next(
     run.engine.run(NOW)
     assert [scope.conversation_id for scope in adapter.completed] == [other]
     assert len(starts(run)) == 2 and f"Session: group:telegram:{other}" in starts(run)[-1]
-    assert ("action=group_messages_failed" in caplog.text) == (bad != "empty")
+    assert "action=group_messages_failed" in caplog.text
     assert "private failure" not in caplog.text and "private archive failure" not in caplog.text
     assert all(record["payload"].get("conversation_id") != GROUP for record in records(run))
 
@@ -345,7 +358,7 @@ def test_group_reply_stop_uses_group_id_and_other_groups_are_not_stopped(
         runtime: RuntimeFactory, config: InstanceConfig) -> None:
     adapter = GroupAdapter()
     run = runtime(settings=group_settings(config), adapters={"telegram": adapter}, script=[open_group(), ChatResult(),
-        reply("telegram_group_reply", mention="5127", text="blocked reply"), ChatResult()])
+        reply("telegram_group_reply", reply_to="5127", text="blocked reply"), ChatResult()])
     run.engine.backoff.apply(BackoffSignal("target_stop", target=GROUP, until=NOW + timedelta(hours=1)), "telegram", NOW)
     run.engine.run(NOW)
     assert not any(call.name.endswith("_group_reply") for call, _ in adapter.executed)
@@ -520,8 +533,8 @@ def test_unknown_group_send_remains_deduplicated_and_archived_in_group_bucket(ru
     adapter.results.append(OSError("unknown delivery"))
     adapter.signal = BackoffSignal("unknown", outcome="unknown")
     run = runtime(adapters={"telegram": adapter}, script=[open_group(), ChatResult(),
-        reply("telegram_group_reply", mention="5127", text="uncertain answer"),
-        reply("telegram_group_reply", mention="5127", text="uncertain answer"), ChatResult()])
+        reply("telegram_group_reply", reply_to="5127", text="uncertain answer"),
+        reply("telegram_group_reply", reply_to="5127", text="uncertain answer"), ChatResult()])
     run.engine.run(NOW)
     assert len([call for call, _ in adapter.executed if call.name.endswith("_group_reply")]) == 1
     outbound = next(record for record in records(run) if record["direction"] == "out")
@@ -531,11 +544,15 @@ def test_unknown_group_send_remains_deduplicated_and_archived_in_group_bucket(ru
     assert all(path.relative_to(run.ledger.root).parts[0] == "groups" for path in run.ledger.root.rglob("*.jsonl"))
 
 
-def test_group_dry_run_does_not_persist_archive_or_acknowledge(runtime: RuntimeFactory) -> None:
+def test_group_dry_run_does_not_persist_archive_or_acknowledge(
+        runtime: RuntimeFactory, caplog: pytest.LogCaptureFixture) -> None:
+    caplog.set_level(logging.INFO)
     adapter = GroupAdapter()
     run = runtime(adapters={"telegram": adapter}, dry_run=True,
-                  script=[open_group(), ChatResult(), reply("telegram_group_reply", mention="5127", text="preview"), ChatResult()])
+                  script=[open_group(), ChatResult(), reply("telegram_group_reply", text="group-preview-marker"), ChatResult()])
     run.engine.run(NOW)
+    assert "action=dry_run_would tool=telegram_group_reply" in caplog.text
+    assert "group-preview-marker" not in caplog.text and "group-body-marker" not in caplog.text
     assert not adapter.completed and records(run) == []
     assert not run.store.path.exists() and not run.ledger.root.exists()
     assert not run.backend.writes
@@ -545,7 +562,7 @@ def test_group_read_invalid_result_is_tool_error_without_leaking_body(runtime: R
     adapter = GroupAdapter()
     adapter.read_events = (group_event("bad", conversation="-1009999999999", text="wrong-group-secret"),)
     run = runtime(adapters={"telegram": adapter}, script=[open_group(), ChatResult(),
-        reply("telegram_group_read", mention="5127"), ChatResult()])
+        reply("telegram_group_read", message="5127", before=1, after=1), ChatResult()])
     run.engine.run(NOW)
     transcript = run.provider.calls[-1][0]
     result = json.loads(next(message["content"] for message in transcript if message.get("name") == "telegram_group_read"))
@@ -563,7 +580,7 @@ def test_group_guard_receives_group_target_and_recipient_override_is_ignored(run
 
     adapter = GroupAdapter()
     run = runtime(adapters={"telegram": adapter}, guards=[SimpleNamespace(check=check)], script=[open_group(), ChatResult(),
-        reply("telegram_group_reply", mention="5127", text="hello", **dict.fromkeys(ALIASES, "wrong")), ChatResult()])
+        reply("telegram_group_reply", reply_to="5127", text="hello", **dict.fromkeys(ALIASES, "wrong")), ChatResult()])
     run.engine.run(NOW)
     assert checked == [("telegram", GROUP)]
     assert not any(call.name.endswith("_group_reply") for call, _ in adapter.executed)

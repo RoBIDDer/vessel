@@ -1,4 +1,4 @@
-"""Local group collection and transient mention windows, never mirrored state."""
+"""Local group collection and transient message windows, never mirrored state."""
 
 from __future__ import annotations
 
@@ -43,6 +43,10 @@ def key(item: Json) -> tuple[datetime, int]:
 
 def event_id(item: Json) -> str:
     return f'{item["chat_id"]}:{item["message_id"]}'
+
+
+def unread(item: Json) -> bool:
+    return not item["own"] and not item["seen"]
 
 
 def ordered(items: list[Json]) -> list[Json]:
@@ -332,7 +336,12 @@ def check(client: TelegramClient, configured: list[str] | str, path: Path, me: o
 class Window:
     initial: list[Json]
     shown: set[str] = field(default_factory=set)
-    mentions: dict[str, Json] = field(default_factory=dict)
+    messages: dict[str, Json] = field(default_factory=dict)
+
+    @property
+    def thread_id(self) -> int | None:
+        topics = {item["thread_id"] for item in self.messages.values()}
+        return topics.pop() if len(topics) == 1 else None
 
 
 class GroupStore:
@@ -476,23 +485,48 @@ class GroupStore:
     def trim(self, data: Json, now: datetime) -> None:
         trim(data, now, blocked=self.blocked_groups, windows=self.windows)
 
-    def listing(self, now: datetime, owner: str | None) -> list[Json]:
+    def allowed_ids(self, now: datetime) -> list[str]:
+        data = self.data(now)
+        identities = data["groups"] if self.all_groups else self.configured
+        return [identity for identity in identities if self.allows(identity)]
+
+    def listing(self, now: datetime, owner: str | None, muted_groups: Collection[str] = ()) -> list[Json]:
         data = self.data(now)
         result = []
-        for identity in (data["groups"] if self.all_groups else self.configured):
-            if not self.allows(identity):
-                continue
+        for identity in self.allowed_ids(now):
             group = data["groups"].get(identity)
             if not group:
                 continue
-            pending = [item for item in group["messages"] if item["mention"] and not item["seen"]]
-            if pending:
-                result.append({"conversation": identity, "title": title(group["name"]), "mentions": len(pending),
-                    "newest_at": max(key(item)[0] for item in pending).isoformat(), "dropped": group["dropped"],
-                    "owner_mentioned": any(item["author_id"] == owner and not item.get("anonymous") for item in pending)})
-        result.sort(key=lambda item: item["newest_at"], reverse=True)
-        result.sort(key=lambda item: not item["owner_mentioned"])
+            pending = [item for item in group["messages"] if unread(item)]
+            if not pending:
+                continue
+            tagged = [item for item in pending if item["mention"]]
+            from_owner = [item for item in pending if item["author_id"] == owner and not item.get("anonymous")]
+            result.append({"conversation": identity, "title": title(group["name"]), "unread": len(pending),
+                "mentions": len(tagged), "newest_at": max(pending, key=key)["created_at"],
+                "newest_mention_at": max(tagged, key=key)["created_at"] if tagged else None,
+                "muted": identity in muted_groups, "dropped": group["dropped"],
+                "owner_mentioned": any(item["mention"] for item in from_owner), "owner_active": bool(from_owner)})
+        result.sort(key=lambda item: (item["owner_mentioned"], item["owner_active"],
+                    item["mentions"] > 0 or not item["muted"], aware(datetime.fromisoformat(item["newest_at"]))),
+                    reverse=True)
         return result
+
+    def known(self, now: datetime, muted_groups: Collection[str] = ()) -> list[Json]:
+        data = self.data(now)
+        result = []
+        for identity in self.allowed_ids(now):
+            group = data["groups"].get(identity, {})
+            messages = group.get("messages", [])
+            pending = [item for item in messages if unread(item)]
+            result.append({"conversation": identity, "title": title(group.get("name", "")),
+                "muted": identity in muted_groups, "unread": len(pending),
+                "mentions": sum(item["mention"] for item in pending),
+                "last_message_at": max(messages, key=key)["created_at"] if messages else None})
+        oldest = datetime.min.replace(tzinfo=timezone.utc)
+        result.sort(key=lambda item: aware(datetime.fromisoformat(item["last_message_at"]))
+                    if item["last_message_at"] else oldest, reverse=True)
+        return result[:50]
 
     @staticmethod
     def around(messages: list[Json], anchors: list[Json], before: int, after: int) -> list[Json]:
@@ -505,17 +539,22 @@ class GroupStore:
                     selected[event_id(item)] = item
         return ordered(list(selected.values()))
 
-    def open(self, identity: str, count: int, before: int, after: int, now: datetime) -> tuple[int, int]:
+    def open(self, identity: str, count: int = 20, mentions: int = 5, before: int = 10, after: int = 10,
+             now: datetime | None = None) -> Json | None:
+        data = self.data(now or datetime.now(timezone.utc))
         if not self.allows(identity):
-            return 0, 0
-        messages = self.data(now)["groups"].get(identity, {}).get("messages", [])
-        pending = sorted((item for item in messages if item["mention"] and not item["seen"]), key=key)
-        if not pending:
-            return 0, 0
-        selected = self.around(messages, pending[-count:], before, after)
+            return None
+        messages = sorted(data["groups"].get(identity, {}).get("messages", []), key=key)
+        pending = [item for item in messages if unread(item)]
+        tagged = [item for item in pending if item["mention"]]
+        merged = {event_id(item): item for item in messages[-count:]} if count else {}
+        for item in self.around(messages, tagged[-mentions:], before, after):
+            merged[event_id(item)] = item
+        selected = ordered(list(merged.values()))
         self.windows[identity] = Window(deepcopy(selected))
-        count = sum(item["mention"] and not item["seen"] for item in selected)
-        return count, len(pending) - count
+        included = sum(event_id(item) in merged for item in tagged)
+        return {"shown_messages": len(selected), "unread_remaining": sum(event_id(item) not in merged for item in pending),
+                "mentions": included, "earlier_mentions": len(tagged) - included}
 
     def show(self, identity: str, items: list[Json], now: datetime) -> tuple[InboundEvent, ...]:
         window = self.windows[identity]
@@ -540,8 +579,7 @@ class GroupStore:
             result.append(InboundEvent("telegram", event_id(item), "group", identity, item["author_id"], item["text"],
                                       key(item)[0], item.get("ref_id"), raw, is_group=True))
             window.shown.add(event_id(item))
-            if item["mention"]:
-                window.mentions[str(item["message_id"])] = deepcopy(item)
+            window.messages[str(item["message_id"])] = deepcopy(item)
             previous = item
         return tuple(result)
 
@@ -551,11 +589,11 @@ class GroupStore:
         window = self.windows.get(identity)
         return self.show(identity, window.initial, now) if window is not None else ()
 
-    def mention(self, identity: str, label: str) -> Json | None:
+    def message(self, identity: str, label: str) -> Json | None:
         if not self.allows(identity):
             return None
         window = self.windows.get(identity)
-        return window.mentions.get(label) if window else None
+        return window.messages.get(label) if window else None
 
     def read(self, identity: str, anchor: Json, before: int, after: int, now: datetime) -> tuple[InboundEvent, ...]:
         if not self.allows(identity):
@@ -564,32 +602,35 @@ class GroupStore:
         return self.show(identity, self.around(messages, [anchor], before, after), now)
 
     def done(self, identity: str, now: datetime) -> None:
-        if self.dry_run or identity not in self.windows:
+        if identity not in self.windows:
+            return
+        if self.dry_run:
+            del self.windows[identity]
             return
         data = self.fork(now)
         group = data["groups"].get(identity)
         shown = self.windows[identity].shown
         if self.allows(identity) and group is not None and (group["dropped"] or any(
-                item["mention"] and not item["seen"] and event_id(item) in shown for item in group["messages"])):
+                unread(item) and event_id(item) in shown for item in group["messages"])):
             group = self.edit(data, identity)
             for item in group["messages"]:
-                if item["mention"] and event_id(item) in shown:
+                if unread(item) and event_id(item) in shown:
                     item["seen"] = True
             group["dropped"] = 0
             self.save(data)
         del self.windows[identity]
 
-    def sent(self, identity: str, number: int, bot_id: str, text: str, images: list[str], anchor: Json, now: datetime) -> None:
+    def sent(self, identity: str, number: int, bot_id: str, text: str, images: list[str], anchor: Json | None,
+             now: datetime, *, thread_id: int | None = None) -> None:
         if not self.allows(identity):
             return
         data = self.fork(now)
-        group = data["groups"][identity]
+        group = self.edit(data, identity, identity)
         item = {"message_id": number, "chat_id": group["chat_id"], "created_at": now.isoformat(),
                 "author_id": bot_id, "name": "", "text": text + ("\n[image]" if images else ""),
-                "file_id": None, "thread_id": anchor["thread_id"], "mention": False, "seen": True,
-                "own": True, "ref_id": event_id(anchor)}
+                "file_id": None, "thread_id": anchor["thread_id"] if anchor is not None else thread_id,
+                "mention": False, "seen": True, "own": True, "ref_id": event_id(anchor) if anchor is not None else None}
         if not any(event_id(old) == event_id(item) for old in group["messages"]):
-            group = self.edit(data, identity)
             group["messages"].append(item)
         self.trim(data, now)
         self.save(data)

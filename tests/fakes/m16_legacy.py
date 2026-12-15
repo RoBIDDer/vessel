@@ -270,6 +270,9 @@ def legacy_tools(self: SessionRunner, scope: Scope) -> tuple[list[ToolSpec], dic
             continue
         additions = adapter.public_tools() if scope.kind == "main" else adapter.conversation_tools()
         for spec in additions:
+            # Keep the legacy oracle independent of any newly exposed group tools.
+            if spec.name.startswith(f"{name}_group_"):
+                continue
             if spec.name in {tool.name for tool in tools}:
                 raise ValueError("Duplicate tool name")
             if scope.kind == "dm":

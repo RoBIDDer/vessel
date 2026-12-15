@@ -217,7 +217,8 @@ def test_dry_run_can_inspect_collected_mentions_without_marking_or_sending(tmp_p
     scope = Scope("group", "telegram", GROUP)
     opened = simulated.execute(ToolCall("open", "telegram_group_open", {"group": GROUP}), Scope("main"))
     assert not opened.error and len(simulated.group_messages(scope)) == 1
-    assert simulated.execute(ToolCall("send", "telegram_group_reply", {"mention": "1", "text": "answer"}), scope).data == {"dry_run": True}
+    assert simulated.execute(ToolCall("send", "telegram_group_reply", {"reply_to": "1", "text": "answer"}), scope).data == {"dry_run": True}
+    assert simulated.execute(ToolCall("post", "telegram_group_reply", {"images": ["d1"]}), scope).data == {"dry_run": True}
     simulated.conversation_done(scope)
     assert not transport.calls and simulated.groups.path.read_bytes() == before
     assert simulated.group_listing()[0]["mentions"] == 1

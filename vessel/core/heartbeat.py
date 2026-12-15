@@ -46,6 +46,10 @@ def event_data(event: InboundEvent) -> Json:
     return data
 
 
+def _later(latest: str | None, earlier: str | None) -> bool:
+    return bool(latest and (not earlier or aware(datetime.fromisoformat(latest)) > aware(datetime.fromisoformat(earlier))))
+
+
 class Heartbeat:
     def __init__(self, config: InstanceConfig, store: StateStore, provider: Provider,
                  adapters: dict[str, Adapter], memory: CachedMemory, ledger: Ledger,
@@ -238,8 +242,13 @@ class Heartbeat:
         groups: dict[str, Json] = {}
         if name in self.sessions.group_adapters():
             for item in getattr(adapter, "group_listing")():
-                if item["mentions"]:
-                    groups[item["conversation"]] = {"mentions": item["mentions"], "newest_at": item.get("newest_at")}
+                mentions = item.get("mentions", 0)
+                marker: Json = {"muted": item.get("muted", False), "mentions": mentions,
+                                "newest_mention_at": item.get("newest_mention_at")}
+                if not marker["muted"]:
+                    marker.update(unread=item.get("unread", mentions), newest_at=item.get("newest_at"))
+                if marker.get("unread", mentions) > 0:
+                    groups[item["conversation"]] = marker
         return {"pending": pending, "private": private, "groups": groups}
 
     def _watch_baseline(self) -> Json:
@@ -249,25 +258,36 @@ class Heartbeat:
     def _has_new_activity(before: Json, after: Json) -> bool:
         if set(after.get("pending", ())).difference(before.get("pending", ())):
             return True
-        for section, count in (("private", "unread_count"), ("groups", "mentions")):
-            previous = before.get(section, {})
-            for identity, item in after.get(section, {}).items():
-                old = previous.get(identity)
-                if old is None or (item.get(count) or 0) > (old.get(count) or 0):
-                    return True
-                earlier, latest = old.get("newest_at"), item.get("newest_at")
-                if earlier and latest and aware(datetime.fromisoformat(latest)) > aware(datetime.fromisoformat(earlier)):
-                    return True
-                if section != "private":
+        for identity, item in after.get("private", {}).items():
+            old = before.get("private", {}).get(identity)
+            if old is None or (item.get("unread_count") or 0) > (old.get("unread_count") or 0):
+                return True
+            earlier, latest = old.get("newest_at"), item.get("newest_at")
+            if earlier and _later(latest, earlier):
+                return True
+            last, newest = old.get("newest_event_id"), item.get("newest_event_id")
+            if str(last).isdecimal() and str(newest).isdecimal() and int(newest) > int(last):
+                return True
+            if old.get("unread") is False and item.get("unread") is True:
+                return True
+            if (old.get("fingerprint") and item.get("fingerprint")
+                    and item["fingerprint"] != old["fingerprint"]):
+                return True
+        for identity, item in after.get("groups", {}).items():
+            old = before.get("groups", {}).get(identity, {})
+            previous_mention = old.get("newest_mention_at")
+            if not item.get("muted"):
+                unread = item.get("unread", item.get("mentions", 0))
+                if not unread:
                     continue
-                last, newest = old.get("newest_event_id"), item.get("newest_event_id")
-                if str(last).isdecimal() and str(newest).isdecimal() and int(newest) > int(last):
+                if unread > old.get("unread", old.get("mentions", 0)) or _later(item.get("newest_at"), old.get("newest_at")):
                     return True
-                if old.get("unread") is False and item.get("unread") is True:
-                    return True
-                if (old.get("fingerprint") and item.get("fingerprint")
-                        and item["fingerprint"] != old["fingerprint"]):
-                    return True
+                # M21 stored the latest mention time as newest_at.
+                if "unread" not in old and "newest_mention_at" not in old:
+                    previous_mention = old.get("newest_at")
+            if (item.get("mentions", 0) > old.get("mentions", 0)
+                    or _later(item.get("newest_mention_at"), previous_mention)):
+                return True
         return False
 
     def _watch_times(self, now: datetime, wake: Wake) -> dict[str, datetime]:
@@ -615,8 +635,6 @@ class Heartbeat:
                 try:
                     messages = getattr(adapter, "group_messages")(scope)
                     validate_group_events(messages, scope)
-                    if not messages:
-                        continue
                     self._ingest(messages, now, limits, enqueue=False)
                     events = [event_data(event) for event in messages]
                 except Exception:

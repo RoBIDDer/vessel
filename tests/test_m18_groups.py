@@ -81,8 +81,8 @@ def test_first_mention_in_unknown_group_can_be_listed_opened_read_and_replied(
     assert platform.groups.allows(GROUP) and not platform.groups.allows(OTHER_GROUP)
     assert len(open_group(platform, before=0, after=0)) == 1
     scope = Scope("group", "telegram", GROUP)
-    assert platform.execute(ToolCall("read", "telegram_group_read", {"mention": "1", "before": 1, "after": 1}), scope).data["read"] == 0
-    assert not platform.execute(ToolCall("send", "telegram_group_reply", {"mention": "1", "text": "answer"}), scope).error
+    assert platform.execute(ToolCall("read", "telegram_group_read", {"message": "1", "before": 1, "after": 1}), scope).data["read"] == 0
+    assert not platform.execute(ToolCall("send", "telegram_group_reply", {"reply_to": "1", "text": "answer"}), scope).error
     assert transport.body()["chat_id"] == GROUP
     platform.conversation_done(scope)
     assert not platform.group_listing() and not platform.groups.data(NOW)["seen"]
@@ -102,7 +102,7 @@ def test_unlimited_groups_keep_separate_windows_files_and_owner_order(tmp_path: 
         assert open_group(platform, identity=identity)[0].event_id == identity + ":1"
     platform.conversation_done(Scope("group", "telegram", identities[0]))
     assert len(platform.group_listing()) == 44
-    assert platform.groups.mention(identities[1], "1") is not None
+    assert platform.groups.message(identities[1], "1") is not None
     assert platform.groups.data(NOW)["groups"][identities[1]]["messages"][0]["seen"] is False
     assert set(json.loads(platform.groups.path.read_text(encoding="utf-8"))) == {"aliases", "seen"}
 
@@ -123,7 +123,7 @@ def test_all_mode_runs_real_group_session_and_keeps_memory_bucket(
     transport = GroupTransport([[update(item=group_message())]])
     platform = group_adapter(tmp_path / "runtime", transport, configured="all")
     run = runtime(adapters={"telegram": platform}, script=[reply("telegram_group_open", group=GROUP), ChatResult(),
-        reply("telegram_group_reply", mention="1", text="answer"), ChatResult()])
+        reply("telegram_group_reply", reply_to="1", text="answer"), ChatResult()])
     run.engine.run(NOW)
     assert len(starts(run)) == 2 and f"Session: group:telegram:{GROUP}" in starts(run)[1]
     assert any(path.startswith("groups/telegram" + GROUP + "/raw/") for path in run.backend.contents)
@@ -158,8 +158,10 @@ def test_blocked_groups_are_never_received_seen_listed_opened_or_replied(
     assert platform.execute(ToolCall("open", "telegram_group_open", {"group": OTHER_GROUP}), Scope("main")).error
     scope = Scope("group", "telegram", OTHER_GROUP)
     assert not platform.group_messages(scope)
-    for name, args in (("telegram_group_read", {"before": 0, "after": 0}), ("telegram_group_reply", {"text": "answer"})):
-        assert platform.execute(ToolCall("blocked", name, {"mention": "1", **args}), scope).error
+    for name, args in (("telegram_group_read", {"message": "1", "before": 0, "after": 0}),
+                       ("telegram_group_reply", {"reply_to": "1", "text": "answer"}),
+                       ("telegram_group_reply", {"text": "answer"})):
+        assert platform.execute(ToolCall("blocked", name, args), scope).error
     assert not any("/send" in call[1] for call in transport.calls)
 
 
@@ -170,7 +172,7 @@ def test_blocking_existing_group_removes_file_and_disables_an_existing_window(tm
     platform.groups.blocked_groups = frozenset([GROUP])
     scope = Scope("group", "telegram", GROUP)
     assert not platform.group_listing() and not platform.group_messages(scope)
-    assert platform.execute(ToolCall("reply", "telegram_group_reply", {"mention": "1", "text": "answer"}), scope).error
+    assert platform.execute(ToolCall("reply", "telegram_group_reply", {"reply_to": "1", "text": "answer"}), scope).error
     platform.collect(NOW)
     assert GROUP not in platform.groups.data(NOW)["groups"] and not platform.groups.group_path(GROUP).exists()
     assert not platform.groups.data(NOW)["seen"]
@@ -247,7 +249,7 @@ def test_all_mode_migration_replay_repairs_alias_without_recounting_dropped(
     assert data["groups"][GROUP]["dropped"] == 1
     assert [item["message_id"] for item in data["groups"][GROUP]["messages"]] == [1]
     assert open_group(restarted)[0].conversation_id == GROUP
-    assert not restarted.execute(ToolCall("reply", "telegram_group_reply", {"mention": "1", "text": "answer"}),
+    assert not restarted.execute(ToolCall("reply", "telegram_group_reply", {"reply_to": "1", "text": "answer"}),
                                  Scope("group", "telegram", GROUP)).error
     assert restarted.client.transport.body()["chat_id"] == NEW_GROUP
 
@@ -278,12 +280,12 @@ def test_all_mode_send_error_migration_keeps_reply_window(tmp_path: Path) -> Non
     open_group(platform)
     transport.queue("sendMessage", response({"ok": False, "description": "migrated",
                     "parameters": {"migrate_to_chat_id": int(NEW_GROUP)}}, 400))
-    call = ToolCall("send", "telegram_group_reply", {"mention": "1", "text": "answer"})
+    call = ToolCall("send", "telegram_group_reply", {"reply_to": "1", "text": "answer"})
     scope = Scope("group", "telegram", GROUP)
     with pytest.raises(TelegramError) as caught:
         platform.execute(call, scope)
     assert platform.classify_error(caught.value).kind == "none"
-    assert platform.groups.mention(GROUP, "1") is not None
+    assert platform.groups.message(GROUP, "1") is not None
     assert not platform.execute(call, scope).error and transport.body()["chat_id"] == NEW_GROUP
 
 
@@ -465,7 +467,7 @@ def test_dry_run_inspects_per_group_files_without_quarantine_migration_or_writes
     simulated.dry_run = True
     assert len(open_group(simulated)) == 1
     scope = Scope("group", "telegram", GROUP)
-    assert simulated.execute(ToolCall("reply", "telegram_group_reply", {"mention": "1", "text": "answer"}), scope).data == {"dry_run": True}
+    assert simulated.execute(ToolCall("reply", "telegram_group_reply", {"reply_to": "1", "text": "answer"}), scope).data == {"dry_run": True}
     simulated.collect(NOW)
     simulated.conversation_done(scope)
     assert not transport.calls and snapshot(tmp_path) == before
@@ -540,8 +542,8 @@ def test_group_prompt_caps_thirty_rows_and_preserves_exact_small_listing(
     rows = [f'telegram group "Club {index}" · conversation -{index} · 1 new mention, latest 2026-12-04T14:00:00+08:00'
             for index in range(min(count, 30))]
     if count > 30:
-        rows.append("(1 more group with new mentions is not shown)" if count == 31 else
-                    f"({count - 30} more groups with new mentions are not shown)")
+        rows.append("(1 more group with new messages is not shown)" if count == 31 else
+                    f"({count - 30} more groups with new messages are not shown)")
     assert section == ("\n".join(rows) or "none") + "\nThe list contains no message bodies. Use telegram_group_open to open a group."
 
 
