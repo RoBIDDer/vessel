@@ -56,7 +56,7 @@ Today the full feature set needs [OpenViking](docs/en/openviking.md): memory, in
 
 Goals:
 
-- Memory designed for bots rather than adapted from a general store: public / private / per-person scopes and the daily-to-yearly summary layers as first-class features.
+- Memory designed for bots rather than adapted from a general store: public / private / per-person / per-group scopes and the daily-to-yearly summary layers as first-class features.
 - No external server needed for the full feature set.
 - Import from and export to OpenViking, so existing bots can move over and back.
 - OpenViking stays supported as an optional backend.

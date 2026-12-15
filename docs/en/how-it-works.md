@@ -159,7 +159,7 @@ The allowance covers only what the model itself costs: model calls (conversation
 
 With [`provider.thinking`](configuration.md#provider) configured, the bot decides how deeply to think. The model stays the same; only its thinking level changes.
 
-- You list the levels, from quickest to deepest. Every session, the main one and each private conversation, starts at the first.
+- You list the levels, from quickest to deepest. Every session — main, private, and group — starts at the first.
 - The bot calls `set_thinking` with a level and a short reason, and can move up or down at any time. The level holds for the following model calls of that session.
 - When it goes deeper, other tools called at the same moment are not carried out, so nothing is sent before it has thought. The bot is told so and can call them again.
 - If the allowance cannot cover a level, or a call at it fails, the session goes back to the first level; that level and deeper ones stay unavailable until the session ends. A failed call whose outcome is unknown is charged at its full reservation.

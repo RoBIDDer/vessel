@@ -159,7 +159,7 @@ You start each session with low thinking. Your thinking levels, from quickest to
 
 配置了 [`provider.thinking`](configuration.md#provider) 时，Bot 自己决定想多深。模型不变，变的只是思考档位。
 
-- 档位由你列出，从浅到深。每个会话（主会话和每个私聊）都从第一档开始。
+- 档位由你列出，从浅到深。每个会话（主会话、私聊和群聊）都从第一档开始。
 - Bot 用 `set_thinking` 选一档并写一句理由，随时可升可降，对这个会话之后的模型调用生效。
 - 往更深的档换时，同时调用的其他工具不会执行，所以没想清楚之前什么都不会发出去。Bot 会被告知，需要的话可以再调用一次。
 - 零花钱不够某一档，或那一档调用失败，会话就退回第一档；这一档和更深的档在会话结束前不能再用。结果不明的失败调用按预留的全额记账。
