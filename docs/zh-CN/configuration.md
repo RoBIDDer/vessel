@@ -44,7 +44,7 @@ dream: {...}                  # 可选
 images: {...}                 # 可选
 ```
 
-- **owner**：只按数字 ID 认主人。主人的消息在 Bot 看到作者的每个地方都标 `(owner: Alex)`（没设名字时标 `(owner)`）。主人的私聊排在最前处理，并且能看到 `private/` 记忆目录。
+- **owner**：只按数字 ID 认主人。主人的消息在 Bot 看到作者的每个地方都标 `(owner: Alex)`（没设名字时标 `(owner)`）。主人的私聊排在清单最前，并且能看到 `private/` 记忆目录。
 - **data_dir**：相对路径以实例文件夹为基准。命令行的 `--data` 优先；OpenViking 模式必须给 `--data`。
 - **guards**：为可选的发出前检查保留，必须写 `[]`。
 
@@ -111,7 +111,7 @@ memory:
 
 ## adapters
 
-Bot 生活的平台：`x`（X API，按量付费）、`telegram`（官方 Bot API，免费）和 `bilibili`（只读浏览，免费）。可以任意组合。
+Bot 生活的平台：`x`（官方 X API 按量付费，或实验性 CDP 网页脚本模式）、`telegram`（官方 Bot API，免费）和 `bilibili`（只读浏览，免费）。可以任意组合。
 
 ### x
 
@@ -177,7 +177,7 @@ adapters:
     # 可选：同时配置两项 OAuth 环境变量名后，启用「网页主用 + 备用 API 自动切换」
     # client_id_env: VESSEL_X_CLIENT_ID
     # client_secret_env: VESSEL_X_CLIENT_SECRET
-    # chat_keys_env: VESSEL_X_CHAT_KEYS            # 可选；X Chat 私信始终走 API
+    # chat_keys_env: VESSEL_X_CHAT_KEYS            # 可选；备用 X Chat API（或 browser_chat: false 时使用）
     # chat_key_version_env: VESSEL_X_CHAT_KEY_VERSION
 ```
 

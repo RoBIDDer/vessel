@@ -10,7 +10,7 @@ OpenViking is a separate project with its own license and documentation. Vessel 
 
 | Use | Local directory mode | OpenViking mode |
 | --- | --- | --- |
-| Memory (public/, private/, users/, summaries) | local files, or OpenViking | OpenViking |
+| Memory (public/, private/, users/, groups/, summaries) | local files, or OpenViking | OpenViking |
 | Instance files (`instance.yaml`, soul, persona, rules) | host folder | `<root>/instance/` |
 | Conversation archive | no | yes |
 | State mirror, moving a bot to another machine | no | yes |

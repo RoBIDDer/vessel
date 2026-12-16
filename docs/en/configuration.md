@@ -44,7 +44,7 @@ dream: {...}                  # optional
 images: {...}                 # optional
 ```
 
-- **owner** — the owner is recognised only by numeric ID. Their messages are marked `(owner: Alex)` (or `(owner)` without a name) everywhere the bot sees an author. The owner's private conversations are handled first and also see the `private/` memory folder.
+- **owner** — the owner is recognised only by numeric ID. Their messages are marked `(owner: Alex)` (or `(owner)` without a name) everywhere the bot sees an author. The owner's private conversations are listed first and also see the `private/` memory folder.
 - **data_dir** — relative paths are resolved against the instance folder. `--data` on the command line overrides it, and OpenViking mode always requires `--data`.
 - **guards** — reserved for optional outbound checks. Must be `[]`.
 
@@ -111,7 +111,7 @@ Put the root under `resources/`, not `memories/`: OpenViking appends metadata to
 
 ## adapters
 
-Platforms the bot lives on: `x` (the X API, pay-per-use), `telegram` (the official Bot API, free), and `bilibili` (read-only web browsing, free). Configure any combination.
+Platforms the bot lives on: `x` (official X API, pay-per-use, or experimental CDP browser mode), `telegram` (the official Bot API, free), and `bilibili` (read-only web browsing, free). Configure any combination.
 
 ### x
 
@@ -177,7 +177,7 @@ adapters:
     # Optional: configure both OAuth env vars to enable automatic failover to backup X API
     # client_id_env: VESSEL_X_CLIENT_ID
     # client_secret_env: VESSEL_X_CLIENT_SECRET
-    # chat_keys_env: VESSEL_X_CHAT_KEYS            # optional; X Chat DMs always use API
+    # chat_keys_env: VESSEL_X_CHAT_KEYS            # optional; backup X Chat API (or when browser_chat: false)
     # chat_key_version_env: VESSEL_X_CHAT_KEY_VERSION
 ```
 

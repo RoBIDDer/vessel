@@ -11,7 +11,7 @@
 </p>
 
 <p align="center">
-  <img alt="version" src="https://img.shields.io/badge/version-0.20.0-6366f1">
+  <img alt="version" src="https://img.shields.io/badge/version-0.22.0-6366f1">
   <img alt="status" src="https://img.shields.io/badge/status-experimental-f59e0b">
   <img alt="python" src="https://img.shields.io/badge/python-3.12-3776ab">
   <img alt="license" src="https://img.shields.io/badge/license-AGPL--3.0--or--later-16a34a">
@@ -31,7 +31,7 @@ One wake, in short:
 
 ```mermaid
 flowchart LR
-    S["😴 Sleep<br/>until its own next_wake"] --> W["⏰ Wake"]
+    S["😴 Sleep or watch<br/>until next_wake or new message"] --> W["⏰ Wake"]
     W --> R["📥 Read everything<br/>that arrived"]
     R --> D["🤔 Model decides<br/>(tools, within budget)"]
     D --> A["📤 Act on the platform"]
@@ -177,7 +177,7 @@ You pay the model vendor, X (pay-per-use API) and optional image vendors directl
 
 - Mark the bot's account as automated in X's settings and say in its bio that it is an AI.
 - X only accepts replies made through the API to posts that mention the bot; Vessel's reply tool follows this.
-- Likes and follows are not available on X's self-serve API tiers, so the bot has no such tools.
+- Likes and follows are not available on X's self-serve API tiers, so API mode has no such tools (they exist only in optional browser mode).
 - Follow X's automation rules and terms. You are responsible for what your bot does.
 
 ## License
@@ -190,4 +190,4 @@ Vessel has no content filter. Rules live in the bot's soul and conduct, and the 
 
 ---
 
-Developed with the help of OpenAI Codex (GPT) and Anthropic Claude.
+Developed with the help of OpenAI Codex (GPT), Anthropic Claude, and Google Antigravity (Gemini).

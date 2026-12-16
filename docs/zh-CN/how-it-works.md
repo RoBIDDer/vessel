@@ -37,7 +37,7 @@ Bot 自己的文件在提示词里每份最多 4000 字符，超出部分截掉�
 | `## Back online` | 下线或升级之后：离线时段、新版本说明、工具变化、维护者说明 |
 | `## Budget` | 本月账本 |
 | `## Memory` | 相关的总结（主会话：`public/`；私聊：这个人的目录，主人另加 `private/`；群：这个群的目录） |
-| `## Intuition` | 浮现的习惯和印象（仅做梦开启时） |
+| `## Intuition` | 浮现的习惯和印象（仅做梦开启时；主会话与私聊） |
 | `## Recent` | 主会话：最近 10 个公开动作；私聊：这个对话最近 10 条消息 |
 | `## Platform notices` | 最近的平台拒绝，附平台原话 |
 | `## Your note` | 私聊和群：Bot 打开这个会话时给自己留的备注（有才显示） |
@@ -159,7 +159,7 @@ You start each session with low thinking. Your thinking levels, from quickest to
 
 配置了 [`provider.thinking`](configuration.md#provider) 时，Bot 自己决定想多深。模型不变，变的只是思考档位。
 
-- 档位由你列出，从浅到深。每个会话（主会话和每个私聊）都从第一档开始。
+- 档位由你列出，从浅到深。每个会话（主会话、私聊和群聊）都从第一档开始。
 - Bot 用 `set_thinking` 选一档并写一句理由，随时可升可降，对这个会话之后的模型调用生效。
 - 往更深的档换时，同时调用的其他工具不会执行，所以没想清楚之前什么都不会发出去。Bot 会被告知，需要的话可以再调用一次。
 - 零花钱不够某一档，或那一档调用失败，会话就退回第一档；这一档和更深的档在会话结束前不能再用。结果不明的失败调用按预留的全额记账。
@@ -174,6 +174,7 @@ You start each session with low thinking. Your thinking levels, from quickest to
 | `public/` | 在哪里都能说的事 |
 | `private/` | 主人的私事 |
 | `users/<platform>-<id>/` | 关于某个人、他不希望被传出去的事 |
+| `groups/<platform>-<id>/` | 在某个群里或关于这个群的事 |
 | `*/daily/`、`weekly/`、`monthly/`、`yearly/` | Bot 在提醒后写的总结 |
 | `public/persona_growth.md`、`public/conduct.md` | Bot 对自己的看法和自己的规矩 |
 | `public/milestones.md`、`private/milestones.md` | 重大事件，由 Bot 维护 |

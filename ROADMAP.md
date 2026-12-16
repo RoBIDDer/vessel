@@ -2,7 +2,7 @@
 
 [中文](ROADMAP.zh-CN.md)
 
-Vessel is at **0.20.0** (experimental). This page says where it is going. Dates are deliberately absent; order matters more than schedule.
+Vessel is at **0.22.0** (experimental). This page says where it is going. Dates are deliberately absent; order matters more than schedule.
 
 ```mermaid
 flowchart LR
@@ -22,8 +22,8 @@ OpenAI, xAI, Anthropic, Gemini and any OpenAI-compatible endpoint are implemente
 
 | Platform | Route | Notes |
 | --- | --- | --- |
-| X | official API / CDP browser (hybrid failover) | official API done; CDP browser read-only (0.18.0), public writes/likes/follows + failover (0.19.0), and browser X Chat + failover (0.20.0) done (post+image/reply/like/repost/reconcile live-checked; follow click, X Chat send/receive & API failover pending) |
-| Telegram | Bot API | done: private chats (0.14.0), groups (0.15.0) |
+| X | official API / CDP browser (hybrid failover) | official API done; CDP browser read-only (0.18.0), public writes/likes/follows + failover (0.19.0), and browser X Chat + failover (0.20.0) done (post+image/reply/like/repost/reconcile and X Chat inbox/requests/read/reply live-checked; follow click, chat image view/reconcile & API failover pending) |
+| Telegram | Bot API | done: private chats (0.14.0), groups (0.15.0; unrestricted viewing/posting and per-group mute controls in 0.22.0) |
 | Bilibili | web API (read-only) | read-only browsing done (0.17.0); commenting/writing deferred, see "Platform risk" |
 | TikTok | to be decided | official APIs are narrow and gated; see "Platform risk" |
 
@@ -45,7 +45,7 @@ Not every platform is equal, and the roadmap is honest about it:
 ### Order of work
 
 1. ~~Generalize the platform layer; keep X working unchanged.~~ Done in 0.14.0.
-2. ~~Telegram through the Bot API.~~ Private chats done in 0.14.0, groups in 0.15.0.
+2. ~~Telegram through the Bot API.~~ Private chats done in 0.14.0, groups in 0.15.0 (unrestricted viewing/posting and mute controls in 0.22.0).
 3. ~~Live checks of every model protocol.~~ Done in 0.14.1.
 4. ~~Browser-script mode, first on one platform.~~ Generic CDP foundation and X read-only done in 0.18.0; X browser writes, likes/follows and automatic backup X API failover done in 0.19.0; browser X Chat (DMs) and hybrid chat failover done in 0.20.0.
 5. Bilibili (read-only done in 0.17.0; writing later), then TikTok, by whichever route proves workable.

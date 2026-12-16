@@ -93,7 +93,7 @@ docker compose run --rm -v "$PWD:/secrets" bot python -m vessel x-chat unlock --
 
 ### Telegram 群聊
 
-可选。在群里，@ 它（`@your_bot`）或者回复它的消息，就是叫它。它不会因此被叫醒：下次醒来看到有人叫它，自己决定往前往后看多少（各最多 100 条），再回复在那条消息下面。没人叫它，它不说话。
+可选。在允许的群里，Bot 会在主会话看到各群未读动静，可以打开任意已知群（包括暂无新消息的群）浏览最近聊天或未读 `@` 及其前后文（各最多 100 条），并可回复任意已展示消息或不引用直接发言。选择睡觉（`sleep: true`）时，群消息不会提前叫醒它；选择保持清醒（`sleep: false`）时，未免打扰群的任意新消息会提前唤醒它，而被 Bot 设为免打扰（`telegram_group_mute`）的群仅在被 `@` 或回复时才会提前唤醒。新群默认不免打扰。
 
 1. 给 @BotFather 发 `/setprivacy`，选 *Disable*。不关的话，Telegram 只让 Bot 看到叫它的那几条，看不到前后文。
 2. 在 [`telegram` 适配器](configuration.md#telegram)里写上 `groups: all`，重新导入实例并重启。
@@ -169,7 +169,7 @@ docker compose run --rm bot python -m vessel check --data /data
 - **模型**：一次工具调用及其回放，验证原生推理数据能正确往返；再发一张 64×64 的测试图，验证能看图；配置了 `provider.thinking` 时，每一档都调用一次；
 - **记忆**：写 `public/vessel-check.md`，读回、列目录、搜索；
 - **X**：API 模式下确认令牌属于 `account_id`；纯网页脚本模式（`mode: browser` 且未配 OAuth 凭据）下通过 `cdp_url` 只读检查当前登录账号是否与 `account_id` 一致（不查 `x_tokens.json`，不记 API 费用）；混合模式（`mode: browser` 且配有备用 OAuth 凭据）下同时核对浏览器与备用 API 两个账号（仅 API 身份查询计维护费）；
-- **Telegram**：确认令牌可用，并且没有设 webhook；列出来的每个群，确认 Bot 在群里、能说话；
+- **Telegram**：确认令牌可用，并且没有设 webhook；对已配置或已知的群，确认 Bot 在群里、能说话，并检查隐私模式；
 - **Bilibili**：确认能连上 B 站并取得 WBI 密钥，并报告登录状态（昵称、UID 后 4 位、剩余天数）；未登录、快过期（≤ 14 天）或已过期只作提醒，不算失败；
 - **画图**：只有加 `--draw` 才做，每个画图模型画一张。
 
