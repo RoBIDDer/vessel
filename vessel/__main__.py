@@ -293,7 +293,8 @@ def check_instance(config: InstanceConfig, data_dir: Path, *, skip_model: bool, 
                 if adapter is not None:
                     groups_ok, lines = check_telegram_groups(adapter.client, settings.get("groups", []),
                                                            data_dir / "telegram_groups.json", result,
-                                                           settings.get("blocked_groups", []))
+                                                           settings.get("blocked_groups", []),
+                                                           allow_bots=settings.get("allow_bots", False))
                     for line in lines:
                         print(line)
                     passed = passed and groups_ok

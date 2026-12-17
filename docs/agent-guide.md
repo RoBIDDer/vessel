@@ -16,9 +16,9 @@ This page is written for an AI coding agent (Claude Code, Codex or similar) that
 
 Collect, in one message:
 
-- **Mode:** *local directory mode* (quickest, no extra server) or *OpenViking mode* (full features: conversation archive, state mirror, dreaming). For OpenViking mode they need a running [OpenViking](en/openviking.md) server and a user key whose root holds this bot only.
-- **Model:** vendor (`openai`, `xai`, `anthropic`, `google` for Gemini, or any OpenAI-compatible endpoint), model name and token prices. The protocol is chosen from the vendor; see the configuration reference.
-- **Platform:** X (official API, experimental CDP `mode: browser` with public writes/likes/follows and browser X Chat, or browser-primary with automatic backup X API failover), Telegram, Bilibili (read-only), or any combination (Bilibili writing and TikTok are on the [roadmap](../ROADMAP.md)). Telegram needs a bot the person makes with @BotFather; see [Telegram](en/deployment.md#telegram). Bilibili needs one dedicated Bilibili account per bot (signed in by QR code via `bilibili-auth login`; no env secrets). X API mode (and optional backup failover in hybrid browser mode) needs a developer app on the pay-per-use plan with OAuth 2.0, type "Web App / Automated App or Bot", callback `http://127.0.0.1:8765/callback`, and a bot account marked as automated; X browser mode needs no extra packages—only an external Chromium/Chrome/Edge browser signed in manually by the person (`cdp_url`).
+- **Mode:** *local directory mode* (quickest, no extra server) or *OpenViking mode* (full features: conversation archive, state mirror, dreaming). For OpenViking mode they need a running [OpenViking](openviking.md) server and a user key whose root holds this bot only.
+- **Model:** vendor (`openai`, `xai`, `anthropic`, `gemini`, or any OpenAI-compatible endpoint), model name and token prices. The protocol is chosen from the vendor; see the configuration reference.
+- **Platform:** X (official API, experimental CDP `mode: browser` with public writes/likes/follows, or browser-primary with automatic backup X API failover), Telegram, Bilibili (read-only), or any combination (Bilibili writing and TikTok are on the [roadmap](../ROADMAP.md)). Telegram needs a bot the person makes with @BotFather; see [Telegram](en/deployment.md#telegram). Bilibili needs one dedicated Bilibili account per bot (signed in by QR code via `bilibili-auth login`; no env secrets). X API mode (and backup failover / X Chat in hybrid browser mode) needs a developer app on the pay-per-use plan with OAuth 2.0, type "Web App / Automated App or Bot", callback `http://127.0.0.1:8765/callback`, and a bot account marked as automated; X browser mode needs no extra packages—only an external Chromium/Chrome/Edge browser signed in manually by the person (`cdp_url`).
 - **Monthly allowance** in USD, timezone, the owner's numeric user ID on each platform.
 - **Bot name** (used for the folder, compose project name and instance name).
 
@@ -43,7 +43,7 @@ Expect all tests to pass and one wake of a fake bot on a fake platform to finish
 1. Create `mybot/` somewhere outside the checkout.
 2. Copy `deploy/compose.example.yaml` (or `deploy/compose.browser.example.yaml` if using X browser mode on a VPS or in Docker) to `mybot/compose.yaml` and `deploy/secrets.env.example` to `mybot/secrets.env`.
 3. In `compose.yaml` set the project `name`, `build.context` (path to the checkout), the image tag (the version in `pyproject.toml`) and, in OpenViking mode, `VESSEL_INSTANCE_URI` (ends with `/`, under `resources/`).
-4. Copy `instances/example/` to `mybot/instance/` and edit `instance.yaml` for the chosen model, platform (`kind: x`, `kind: telegram`, and/or `kind: bilibili`), owner, timezone and budget. Every key is described in the [configuration reference](en/configuration.md). The `*_env` keys name environment variables; the values go only in `secrets.env`.
+4. Copy `instances/example/` to `mybot/instance/` and edit `instance.yaml` for the chosen model, platform (`kind: x` and/or `kind: telegram`), owner, timezone and budget. Every key is described in the [configuration reference](en/configuration.md). The `*_env` keys name environment variables; the values go only in `secrets.env`.
 5. Help the person write `soul.md` (their words, read-only to the bot), and draft `persona.md` and `conduct.md` with them.
 6. Ask the person to fill in `secrets.env` and tell you when done.
 
@@ -63,7 +63,7 @@ In local directory mode, change the compose `command` as shown at the bottom of 
 
 ## 5. Authorize X (person's step)
 
-Skip this if the bot is not using X OAuth (for example, Telegram/Bilibili-only or pure X `mode: browser` without backup API keys). For Telegram, the person creates the bot and puts its token in `secrets.env` themself; for pure X browser mode, they sign in manually in the browser at `cdp_url` (and unlock X Chat there once if using `browser_chat: true`); for Bilibili, they run `bilibili-auth login`.
+Skip this if the bot is only on Telegram. For Telegram the person creates the bot and puts its token in `secrets.env` themself.
 
 ```sh
 docker compose run --rm bot python -m vessel x-auth init --data /data

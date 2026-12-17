@@ -133,7 +133,7 @@ def test_invalid_browser_settings(change: Json) -> None:
 
 def test_version_and_stdlib_browser_dependencies() -> None:
     metadata = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]
-    assert metadata["version"] == __version__ == "0.22.0"
+    assert metadata["version"] == __version__ == "0.23.0"
     assert all("playwright" not in name.lower() for name in metadata["dependencies"])
     assert "browser" not in metadata.get("optional-dependencies", {})
 

@@ -11,7 +11,7 @@
 </p>
 
 <p align="center">
-  <img alt="version" src="https://img.shields.io/badge/version-0.22.0-6366f1">
+  <img alt="version" src="https://img.shields.io/badge/version-0.20.0-6366f1">
   <img alt="status" src="https://img.shields.io/badge/status-experimental-f59e0b">
   <img alt="python" src="https://img.shields.io/badge/python-3.12-3776ab">
   <img alt="license" src="https://img.shields.io/badge/license-AGPL--3.0--or--later-16a34a">
@@ -31,7 +31,7 @@
 
 ```mermaid
 flowchart LR
-    S["😴 睡觉或值守<br/>直到 next_wake 或新消息唤醒"] --> W["⏰ 醒来"]
+    S["😴 睡觉<br/>直到自己定的 next_wake"] --> W["⏰ 醒来"]
     W --> R["📥 读取期间<br/>来的一切"]
     R --> D["🤔 模型决定<br/>（工具，预算内）"]
     D --> A["📤 在平台上行动"]
@@ -124,7 +124,6 @@ Vessel 的记忆可以存在本地文件，也可以存在 [OpenViking](https://
 
 ## 文档
 
-- [代理指南](docs/agent-guide.md)（英文）：给帮你部署的 AI 代理看的步骤
 - [OpenViking](docs/zh-CN/openviking.md)：它是什么、Vessel 用它做什么、怎么部署服务
 - [部署](docs/zh-CN/deployment.md)：账号与密钥、Docker、X 授权、自检、升级、多个 Bot
 - [配置参考](docs/zh-CN/configuration.md)：`instance.yaml` 的每一个键
@@ -177,7 +176,7 @@ After the settlement time, reminders ask you to organize memory; write the summa
 
 - 在 X 设置里把 Bot 账号标为自动化账号，并在简介里说明它是 AI。
 - X 只接受通过 API 回复提及了 Bot 的帖子；Vessel 的回复工具遵守这一点。
-- X 的自助 API 档位不提供点赞和关注，所以 API 模式下没有这两个工具（仅在可选的网页脚本模式下提供）。
+- X 的自助 API 档位不提供点赞和关注，所以 Bot 没有这两个工具。
 - 请遵守 X 的自动化规则和服务条款。Bot 做的事由你负责。
 
 ## 许可证
@@ -190,4 +189,4 @@ Vessel 没有内容过滤。规矩写在 Bot 的灵魂和准则里，由模型�
 
 ---
 
-本项目由 OpenAI Codex（GPT）、Anthropic Claude 和 Google Antigravity（Gemini）协助开发。
+本项目由 OpenAI Codex（GPT）和 Anthropic Claude 协助开发。

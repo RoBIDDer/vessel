@@ -217,7 +217,8 @@ def test_all_send_methods_reply_under_mention_in_original_topic_and_record_own_m
     stored = platform.groups.data(NOW)["groups"][GROUP]["messages"]
     own = next(item for item in stored if item["own"])
     assert own["author_id"] == BOT_ID and own["thread_id"] == 8 and not own["mention"]
-    assert own["text"] == "answer" + ("\n[image]" if count else "")
+    prefix = '[replying to 1 by Example Person (@example_person): "@example_bot group-body-marker"]\n'
+    assert own["text"] == prefix + "answer" + ("\n[image]" if count else "")
     assert own["message_id"] == (result.data["message_id"][0] if count == 2 else result.data["message_id"])
 
 
@@ -457,7 +458,10 @@ def test_interruption_keeps_mentions_and_own_reply_survives_restart_without_dupl
         reply("telegram_group_reply", reply_to="1", text="one answer"), ChatResult()])
     restarted.engine.budget.limit += 20
     restarted.engine.run(NOW + timedelta(minutes=10))
-    assert "you: one answer" in starts(restarted)[-1]
+    assert (
+        'you: [replying to 1 by Example Person (@example_person): "@example_bot group-body-marker"]\n'
+        '    one answer'
+    ) in starts(restarted)[-1]
     assert not restarted_platform.group_listing()
     assert len([call for call in transport.calls if call[1].endswith("sendMessage")]) == 1
     assert not any("/send" in call[1] for call in restarted_transport.calls)

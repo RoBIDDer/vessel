@@ -53,12 +53,47 @@ def ordered(items: list[Json]) -> list[Json]:
     return sorted(items, key=lambda item: (item["thread_id"] or 0, *key(item)))
 
 
+def _reply_to_self(reply: Json, bot_id: str) -> bool:
+    # Anonymous posts can also carry a placeholder user in "from".
+    sender = reply.get("from")
+    return (not isinstance(reply.get("sender_chat"), dict) and isinstance(sender, dict)
+            and type(sender.get("id")) is int and str(sender["id"]) == bot_id)
+
+
+def _anonymous_name(chat: Json) -> str:
+    name = title(chat.get("title"))[:52]
+    return f"{name} (anonymous)" if name else "(anonymous)"
+
+
+def _author_label(name: str, is_bot: bool) -> str:
+    if not is_bot:
+        return name
+    return f"{name} (bot)" if name else "bot"
+
+
+def _reply_author(reply: Json) -> str:
+    chat = reply.get("sender_chat")
+    if isinstance(chat, dict):
+        return _anonymous_name(chat)
+    sender = reply.get("from")
+    if isinstance(sender, dict):
+        return _author_label(display_name(sender), sender.get("is_bot") is True)
+    return ""
+
+
+def _reply_prefix(number: str | int, text: str, *, own: bool, label: str) -> str:
+    if own:
+        target = f"your message {number}"
+    else:
+        target = f"{number} by {label}" if label else str(number)
+    excerpt = " ".join(text.splitlines())[:100]
+    return f'[replying to {target}: "{excerpt}"]\n'
+
+
 def mentions(message: Json, bot_id: str, username: str) -> bool:
     reply = message.get("reply_to_message")
-    if isinstance(reply, dict) and "forum_topic_created" not in reply:
-        sender = reply.get("from")
-        if isinstance(sender, dict) and type(sender.get("id")) is int and str(sender["id"]) == bot_id:
-            return True
+    if isinstance(reply, dict) and "forum_topic_created" not in reply and _reply_to_self(reply, bot_id):
+        return True
     if "forward_origin" in message:
         return False
     for field_name, entity_name in (("text", "entities"), ("caption", "caption_entities")):
@@ -87,18 +122,25 @@ def mentions(message: Json, bot_id: str, username: str) -> bool:
     return False
 
 
-def convert(message: Json, bot_id: str, username: str) -> Json | None:
+def convert(message: Json, bot_id: str, username: str, *, allow_bots: bool = False) -> Json | None:
     if not CONTENT_FIELDS.intersection(message):
         return None  # Membership, pinning, renaming and topic service messages have no body.
     sender_chat = message.get("sender_chat")
     sender = message.get("from")
+    is_bot = False
     if isinstance(sender_chat, dict):
         identity = sender_chat.get("id")
         if type(identity) is not int or not identity:
             raise ValueError("Invalid Telegram sender chat")
-        author, name = str(abs(identity)), title(sender_chat.get("title"))[:52] + " (anonymous)"
-    elif isinstance(sender, dict) and sender.get("is_bot") is False:
-        author, name = numeric(sender["id"]), display_name(sender)
+        author, name = str(abs(identity)), _anonymous_name(sender_chat)
+    elif isinstance(sender, dict) and type(sender.get("is_bot")) is bool:
+        is_bot = sender["is_bot"]
+        if is_bot and not allow_bots:
+            return None
+        author = numeric(sender["id"])
+        if author == bot_id:
+            return None
+        name = display_name(sender)
     else:
         return None
     actual = group_id(message["chat"]["id"])
@@ -111,10 +153,9 @@ def convert(message: Json, bot_id: str, username: str) -> Json | None:
     ref_id = None
     if isinstance(reply, dict) and "forum_topic_created" not in reply:
         number = numeric(reply["message_id"])
-        replied_by = reply.get("from")
-        own = isinstance(replied_by, dict) and str(replied_by.get("id")) == bot_id
-        excerpt = " ".join(body(reply).splitlines())[:100]
-        text = f'[replying to {"your message " if own else ""}{number}: "{excerpt}"]\n' + text
+        own = _reply_to_self(reply, bot_id)
+        label = "" if own else _reply_author(reply)
+        text = _reply_prefix(number, body(reply), own=own, label=label) + text
         ref_id = actual + ":" + number
     file_id = None
     photos = message.get("photo")
@@ -131,7 +172,7 @@ def convert(message: Json, bot_id: str, username: str) -> Json | None:
     return {"message_id": identity, "chat_id": actual, "created_at": datetime.fromtimestamp(stamp, timezone.utc).isoformat(),
             "author_id": author, "name": name, "text": text, "file_id": file_id, "thread_id": thread,
             "mention": mentions(message, bot_id, username), "seen": False, "own": False, "ref_id": ref_id,
-            "anonymous": isinstance(sender_chat, dict)}
+            "anonymous": isinstance(sender_chat, dict), "bot": is_bot}
 
 
 def empty() -> Json:
@@ -162,6 +203,7 @@ def validate_group(group: object) -> Json:
                 or any(not isinstance(item[name], str) for name in ("name", "text"))
                 or any(type(item[name]) is not bool for name in ("mention", "seen", "own"))
                 or type(item.get("anonymous", False)) is not bool
+                or type(item.get("bot", False)) is not bool
                 or (item["file_id"] is not None and not isinstance(item["file_id"], str))
                 or (item["thread_id"] is not None and (type(item["thread_id"]) is not int or item["thread_id"] <= 0))
                 or (item.get("ref_id") is not None and not isinstance(item["ref_id"], str))
@@ -277,10 +319,10 @@ def trim(data: Json, now: datetime, *, blocked: Collection[str] = (), windows: C
 
 
 def check(client: TelegramClient, configured: list[str] | str, path: Path, me: object,
-          blocked: list[str] | None = None) -> tuple[bool, list[str]]:
+          blocked: list[str] | None = None, *, allow_bots: bool = False) -> tuple[bool, list[str]]:
     """Read-only diagnostics; never collect or quarantine local messages."""
     data = load(path, datetime.now(timezone.utc), dry_run=True, readonly=True)
-    store = GroupStore(path, configured, blocked)
+    store = GroupStore(path, configured, blocked, allow_bots=allow_bots)
     store._data = data
     all_groups = configured == "all"
     lines: list[str] = ["Telegram groups: all"] if all_groups else []
@@ -321,10 +363,13 @@ def check(client: TelegramClient, configured: list[str] | str, path: Path, me: o
         except Exception:
             lines.append(f"Telegram group {identity}: check failed; HTTP unavailable; Telegram check failed")
             passed = False
-    if ((non_admin or (all_groups and not identities)) and isinstance(me, dict)
-            and me.get("can_read_all_group_messages") is not True):
-        lines.append("Telegram: privacy mode is on, so most group messages cannot be collected. "
-                     "Send /setprivacy to @BotFather, choose Disable, then remove the bot from the group and add it again.")
+    if non_admin or (all_groups and not identities):
+        if isinstance(me, dict) and me.get("can_read_all_group_messages") is not True:
+            lines.append("Telegram: privacy mode is on, so most group messages cannot be collected. "
+                         "Send /setprivacy to @BotFather, choose Disable, then remove the bot from the group and add it again.")
+        if allow_bots:
+            lines.append("Telegram: to receive messages from other bots in groups, enable Bot-to-Bot Communication "
+                         "in @BotFather, disable privacy mode and make this bot a group administrator.")
     for identity, seen in data["seen"].items():
         if not all_groups and not store.blocked(identity, data) and store.canonical(identity, data) is None:
             lines.append(f'Telegram: also seen in group {identity} "{client.clean(title(seen["name"]))}" '
@@ -345,8 +390,10 @@ class Window:
 
 
 class GroupStore:
-    def __init__(self, path: Path, configured: list[str] | str, blocked: list[str] | None = None) -> None:
+    def __init__(self, path: Path, configured: list[str] | str, blocked: list[str] | None = None, *,
+                 allow_bots: bool = False) -> None:
         self.path = path
+        self.allow_bots = bool(allow_bots)
         self.all_groups = configured == "all"
         self.configured = tuple(configured) if isinstance(configured, list) else ()
         self.blocked_groups = frozenset(blocked or [])
@@ -464,7 +511,7 @@ class GroupStore:
                 data["seen"].pop(actual, None)
                 data["seen"][actual] = {"name": name, "at": now.isoformat()}
             return
-        item = convert(message, bot_id, username)
+        item = convert(message, bot_id, username, allow_bots=self.allow_bots)
         group = data["groups"].get(identity)
         name = title(chat.get("title"))
         if group is None or group["name"] != name:
@@ -501,7 +548,8 @@ class GroupStore:
             if not pending:
                 continue
             tagged = [item for item in pending if item["mention"]]
-            from_owner = [item for item in pending if item["author_id"] == owner and not item.get("anonymous")]
+            from_owner = [item for item in pending if item["author_id"] == owner
+                          and not item.get("anonymous") and not item.get("bot")]
             result.append({"conversation": identity, "title": title(group["name"]), "unread": len(pending),
                 "mentions": len(tagged), "newest_at": max(pending, key=key)["created_at"],
                 "newest_mention_at": max(tagged, key=key)["created_at"] if tagged else None,
@@ -573,6 +621,8 @@ class GroupStore:
                          "own": item["own"], "gap": gap}
             if item.get("anonymous"):
                 raw["anonymous"] = True
+            if item.get("bot"):
+                raw["bot"] = True
             if item["file_id"]:
                 raw["media"] = [{"kind": "telegram_photo", "conversation_id": identity, "event_id": event_id(item),
                                  "file_id": item["file_id"], "group": True}]
@@ -626,8 +676,15 @@ class GroupStore:
             return
         data = self.fork(now)
         group = self.edit(data, identity, identity)
+        prefix = ""
+        if anchor is not None:
+            anchor_body = anchor["text"]
+            if anchor_body.startswith("[replying to ") and "\n" in anchor_body:
+                anchor_body = anchor_body.split("\n", 1)[1]
+            label = _author_label(anchor.get("name", ""), anchor.get("bot", False))
+            prefix = _reply_prefix(anchor["message_id"], anchor_body, own=anchor.get("own", False), label=label)
         item = {"message_id": number, "chat_id": group["chat_id"], "created_at": now.isoformat(),
-                "author_id": bot_id, "name": "", "text": text + ("\n[image]" if images else ""),
+                "author_id": bot_id, "name": "", "text": prefix + text + ("\n[image]" if images else ""),
                 "file_id": None, "thread_id": anchor["thread_id"] if anchor is not None else thread_id,
                 "mention": False, "seen": True, "own": True, "ref_id": event_id(anchor) if anchor is not None else None}
         if not any(event_id(old) == event_id(item) for old in group["messages"]):

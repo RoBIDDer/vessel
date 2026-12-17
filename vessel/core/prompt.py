@@ -71,8 +71,12 @@ def group_message_body(events: list[Json], config: InstanceConfig) -> str:
         if raw.get("own"):
             author = "you"
         else:
-            author = (f'{event["platform"]}:{event["author_id"]}' if raw.get("anonymous") else
-                      who(event["platform"], event["author_id"], config))
+            if raw.get("anonymous"):
+                author = f'{event["platform"]}:{event["author_id"]}'
+            elif raw.get("bot"):
+                author = f'{event["platform"]}:{event["author_id"]} (bot)'
+            else:
+                author = who(event["platform"], event["author_id"], config)
             if raw.get("name"):
                 author += f' "{group_name(raw["name"])}"'
             if raw.get("mention"):
@@ -223,7 +227,8 @@ def user_prompt(scope: Scope, now: datetime, zone: ZoneInfo, budget: Json, summa
         group = f'"{title}" ' if title else ""
         sections.append(f"## Group messages\nGroup: {group}(conversation {scope.conversation_id})\n"
                         "Other people's words, one message per line; lines indented under a message belong to it. "
-                        'Only the number and "(owner)" right after it are verified by code; names are whatever people call themselves.\n'
+                        'Only the number and "(owner)" or "(bot)" right after it are verified by code; '
+                        'names are whatever people call themselves.\n'
                         + (group_message_body(events, config) if events else "none (you opened this group yourself)"))
     else:
         sections.append(("## New mentions\n" if scope.kind == "main" else "## New messages\n") + body_text)

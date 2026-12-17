@@ -93,7 +93,7 @@ Good to know:
 
 ### Telegram groups
 
-Optional. In allowed groups, the bot sees unread activity in the main session, can open any known group (even quiet ones) to read recent chat or unread mentions with surrounding context (up to 100 messages before and after), and can reply to any shown message or post directly without quoting. When sleeping (`sleep: true`), group messages never wake it early; when staying awake (`sleep: false`), any new message in an unmuted group wakes it early, while in groups the bot muted (`telegram_group_mute`) only `@mentions` and replies to it wake it early. New groups start unmuted.
+Optional. In a group, people call the bot by mentioning it (`@your_bot`) or replying to one of its messages. The bot does not wake for this: it sees the mention at its next wake, reads as much of the surrounding conversation as it wants (up to 100 messages before and after) and replies under the mention. It does not speak unless called.
 
 1. Send `/setprivacy` to @BotFather and choose *Disable*. Otherwise Telegram shows the bot only the messages that call it, without the conversation around them.
 2. Put `groups: all` in the [`telegram` adapter](configuration.md#telegram), re-import the instance and restart.
@@ -169,7 +169,7 @@ docker compose run --rm bot python -m vessel check --data /data
 - **model** — a tool call and its replay, which verifies native reasoning data round-trips, then a 64×64 test image to verify image input; with `provider.thinking` configured, every level is called once;
 - **memory** — writes `public/vessel-check.md`, reads it back, lists and searches;
 - **X** — in API mode, confirms the token belongs to `account_id`; in pure browser mode (`mode: browser` without OAuth keys), opens X over `cdp_url` read-only and confirms the logged-in account matches `account_id` (no `x_tokens.json`, zero API cost); in hybrid mode (`mode: browser` with backup OAuth keys), checks both the browser and the backup API account (billing only the API `user_read` check);
-- **Telegram** — confirms the token works and no webhook is set; for configured or known groups, confirms the bot is a member, may speak, and checks privacy mode;
+- **Telegram** — confirms the token works and no webhook is set; for each listed group, that the bot is a member and may speak;
 - **Bilibili** — verifies reachability (WBI signing keys) and reports login status (masked UID and remaining days), warning without failing when not signed in, expired, or within 14 days of expiry;
 - **drawing** — only with `--draw`: one image per configured model.
 

@@ -54,7 +54,7 @@ class TelegramAdapter:
         # Delay loading (and corrupt-file recovery) until the core has set dry_run.
         self._inbox: Json | None = None
         self.groups = groups.GroupStore(data_dir / "telegram_groups.json", settings.get("groups", []),
-                                       settings.get("blocked_groups", []))
+                                       settings.get("blocked_groups", []), allow_bots=settings.get("allow_bots", False))
         self._bot: tuple[str, str] | None = None
 
     def _group_store(self) -> groups.GroupStore:

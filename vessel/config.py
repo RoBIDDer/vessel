@@ -366,7 +366,7 @@ def adapter_config(platform: str, value: Any) -> Json:
         value.setdefault("enabled", True)
     elif isinstance(value, dict) and value.get("kind") == "telegram":
         value = dict(table(value, {"kind", "token_env", "enabled", "collect_minutes", "watch_minutes",
-                                   "groups", "blocked_groups"},
+                                   "groups", "blocked_groups", "allow_bots"},
                            {"kind", "token_env"}, "adapter.telegram"))
         if platform != "telegram":
             raise ConfigError("Telegram adapter name must be telegram")
@@ -376,6 +376,8 @@ def adapter_config(platform: str, value: Any) -> Json:
             raise ConfigError("Telegram collect_minutes must not exceed 720")
         value["collect_minutes"] = minutes
         value.setdefault("enabled", True)
+        if "allow_bots" in value and type(value["allow_bots"]) is not bool:
+            raise ConfigError("Telegram allow_bots must be boolean")
         for name in ("groups", "blocked_groups"):
             if name not in value or (name == "groups" and value[name] == "all"):
                 continue
