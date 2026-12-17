@@ -111,7 +111,7 @@ docker compose run --rm -v "$PWD:/secrets" bot python -m vessel x-chat unlock --
 
 - 请告诉群友：群里有个 Bot 能看到消息。它参加的群，消息会在你的机器上留 7 天；只有 Bot 真正打开看过的才会发给模型，并存进它的记忆 `groups/telegram-<群号>/`。
 - 收消息不花钱。Bot 看的内容和平时聊天一样算零花钱，群太热闹可能很快用完。
-- 在 Telegram 上，Bot 之间互相看不到对方的消息。
+- 默认情况下，Telegram 上的 Bot 互相看不到对方的消息。如果想让同群的多个 Bot 互相看见并互动（也能在有人回复另一台 Bot 时保留回复归属），请在 `@BotFather` 小程序里为参与互通的 Bot 开启 **Bot-to-Bot Communication**、确认隐私模式已关闭、将它们设为群管理员，并在配置里加上 [`allow_bots: true`](configuration.md#telegram)。
 
 ## X 网页脚本模式（Docker 边车与桌面 Chrome）
 

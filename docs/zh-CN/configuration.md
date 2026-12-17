@@ -201,11 +201,13 @@ adapters:
     watch_minutes: 1                  # 默认 1，最大 720；清醒模式检测间隔
     groups: all                       # 可选：参加群聊
     blocked_groups: ["-1001234567890"]  # 可选：要忽略的群
+    allow_bots: false                 # 可选：是否接收同群其他 Bot 的消息（默认 false）
 ```
 
-- 适配器名必须是 `telegram`。频道的消息、不参加的群的消息、其他 Bot 发的消息，收到就丢，不存。
+- 适配器名必须是 `telegram`。频道的消息、不参加的群的消息、Bot 私聊消息，以及未开 `allow_bots: true` 时同群其他 Bot 的消息，收到就丢，不存。
 - **groups**：Bot 可浏览和发言的群。写 `all`，它进了的群都可以；只想让它参加其中几个，就写群号，加引号（群号是负数）：`groups: ["-1001234567890"]`。不写这一项，Bot 就只私聊。新群默认不免打扰，Bot 自己可以用 `telegram_group_mute` 逐群开关免打扰。见 [Telegram 群聊](deployment.md#telegram-群聊)。
 - **blocked_groups**：要忽略的群号。同一个群号不能同时写在 `groups` 里。
+- **allow_bots**：布尔值，默认 `false`。开启后，接收同群其他 Bot 的群消息并由代码在数字 ID 后标 `(bot)`（绝不标为主人、忽略自身回传、私聊仍只收真人、不设连续互回上限）。需配合在 `@BotFather` 小程序开启 Bot-to-Bot Communication、关闭隐私模式并设为群管理员。
 - **collect_minutes**：Bot 睡着时多久收一次信。没收走的消息 Telegram 最多保留 24 小时。
 - **watch_minutes**：Bot 选择保持清醒（`next_wake` 中 `sleep: false`）时多久检测一次新消息。Telegram 默认 `1` 分钟，X 默认 `10` 分钟。
 - 没读的消息放在 `data/telegram_inbox.json`：每人最多留最新 200 条，总共 5000 条。

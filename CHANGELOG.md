@@ -4,6 +4,20 @@ Configuration changes that need action are marked **Config**. What the bot itsel
 
 需要你改配置的变化标为 **配置**。升级后告诉 Bot 本身的内容见 [UPDATES.md](UPDATES.md)。
 
+## 0.23.0 — 2026-12-16
+
+### English
+
+- **Full Telegram group reply attribution**: incoming replies to messages not sent by the bot now preserve the replied-to author in the prefix (`[replying to <id> by <name>: "<excerpt>"]`, tagging other bots with `(bot)` and anonymous/channel senders with `(anonymous)`). Anonymous posts that also carry a placeholder `from` user still use `sender_chat` and are not mistaken for replies to the bot.
+- **Own reply context retained across turns**: when the bot sends a quoted reply in a group (`telegram_group_reply` with `reply_to`), its locally saved message now records the `[replying to ...]` prefix (stripping any existing reply prefix on the target message to avoid nesting) so later sessions see what each past reply answered. Unquoted group posts remain unchanged.
+- **Opt-in group bot-to-bot interaction (`allow_bots`)**: **Config** (optional) — added boolean `adapters.telegram.allow_bots` (default `false`). When enabled alongside Telegram's Bot-to-Bot Communication Mode (enabled in the `@BotFather` Mini App), disabled privacy mode, and group admin rights, the bot receives other bots' group messages (tagged `(bot)` right after the numeric ID by code, never marked as owner, never echoing the bot's own messages; private chats stay human-only). No consecutive bot-reply cap is imposed: the bot decides when to continue chatting, ignore, or mute the group. `vessel check` prints an advisory reminder when `allow_bots: true` and the bot is not an admin in checked groups.
+
+### 中文
+
+- **Telegram 群聊回复归属补全**：收到回复非本 Bot 消息的群聊消息时，正文前缀现保留被回复者身份（`[replying to <编号> by <发送者>: "<摘要>"]`，其他 Bot 标 `(bot)`，匿名管理员/频道标 `(anonymous)`）。匿名消息附带占位 `from` 用户时仍以 `sender_chat` 为准，不会被误判为回复本 Bot。
+- **保留本 Bot 自身回复上下文**：Bot 在群内引用回复（`telegram_group_reply` 带 `reply_to`）时，本地群记录现同步保留去嵌套的 `[replying to ...]` 前缀，后续轮次可看清自己之前回复了哪条；无引用直接发言保持不变。
+- **可选同群 Bot 互通（`allow_bots`）**：**配置**（可选）——在 `adapters.telegram` 新增布尔项 `allow_bots`（默认 `false`）。配合在 `@BotFather` 小程序开启 Bot-to-Bot Communication、关闭隐私模式并设为群管理员后，Bot 可接收同群其他 Bot 的群消息（代码在数字 ID 后直接标 `(bot)`，绝不标为主人，忽略自身回传；私聊仍只收真人消息）。不设连续互回次数上限，由 Bot 自主决定是否继续互动或免打扰。`vessel check` 在 `allow_bots: true` 且非群管理员时会给出配置提醒。
+
 ## 0.22.0 — 2026-12-14
 
 ### English

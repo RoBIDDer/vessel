@@ -201,11 +201,13 @@ adapters:
     watch_minutes: 1                  # default 1, at most 720; awake-mode check interval
     groups: all                       # optional: take part in group chats
     blocked_groups: ["-1001234567890"]  # optional: groups to ignore
+    allow_bots: false                 # optional: receive other bots' group messages (default false)
 ```
 
-- The adapter name must be `telegram`. Messages in channels, in groups the bot does not take part in, and from other bots are dropped unread.
+- The adapter name must be `telegram`. Messages in channels, in groups the bot does not take part in, private messages from bots, and (unless `allow_bots: true`) group messages from other bots are dropped unread.
 - **groups** — groups the bot can read and chat in. `all` means every group the bot is in. To allow only some, write their IDs, quoted (they are negative): `groups: ["-1001234567890"]`. Without this key the bot only chats in private. New groups start unmuted; the bot can mute or unmute each group itself (`telegram_group_mute`). See [Telegram groups](deployment.md#telegram-groups).
 - **blocked_groups** — IDs of groups to ignore. An ID cannot be both here and in `groups`.
+- **allow_bots** — boolean, default `false`. When `true`, group messages from other bots are kept and marked `(bot)` by code (never as owner; own echoes ignored; private chats stay human-only; no consecutive bot-reply cap). Requires Bot-to-Bot Communication enabled in the `@BotFather` Mini App, privacy mode disabled, and group admin rights.
 - **collect_minutes** — how often mail is collected while the bot sleeps. Telegram keeps uncollected messages for at most 24 hours.
 - **watch_minutes** — how often Vessel checks for new messages when the bot chooses to stay awake (`next_wake` with `sleep: false`). Defaults to `1` minute on Telegram and `10` minutes on X.
 - Unread messages wait in `data/telegram_inbox.json`: at most the newest 200 per person and 5000 in all.

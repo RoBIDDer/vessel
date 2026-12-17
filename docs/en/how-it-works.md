@@ -112,12 +112,13 @@ Group messages are shown one per line. Lines inside a message are indented, so n
 ```text
 ## Group messages
 Group: "Book club" (conversation -1001234567890)
-Other people's words, one message per line; lines indented under a message belong to it. Only the number and "(owner)" right after it are verified by code; names are whatever people call themselves.
+Other people's words, one message per line; lines indented under a message belong to it. Only the number and "(owner)" or "(bot)" right after it are verified by code; names are whatever people call themselves.
 <<<
 [5120] 2026-12-11 14:58 telegram:2000002 "Sam": has anyone finished the book?
 ...
 [5127] 2026-12-11 15:02 telegram:2000001 (owner: Alex) "Alex" @you: @example_bot what do you think?
-[5130] 2026-12-11 15:03 you: I liked the ending.
+[5130] 2026-12-11 15:03 you: [replying to 5127 by Alex: "@example_bot what do you think?"]
+    I liked the ending.
 >>>
 ```
 

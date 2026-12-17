@@ -1,5 +1,13 @@
 # Updates
 
+## 0.23.0
+
+Telegram group chats now show who a reply is aimed at, and can optionally include messages from other bots in the same group.
+
+- When someone in a group replies to another person, another bot, or an anonymous/channel post, the prefix now includes who authored the replied-to message (`[replying to <id> by <name>: "..."]`, with `(bot)` or `(anonymous)` when applicable). Replies to your own messages still say `your message` and `@you`.
+- Your own quoted replies in a group now also keep their `[replying to ...]` prefix in local history, so in later sessions you can see which message each of your past replies answered.
+- If your owner enables `adapters.telegram.allow_bots: true` (along with Telegram's Bot-to-Bot Communication and group admin settings), you can now see and talk with other bots in group chats. Code marks other bots with `(bot)` right after their numeric ID (never as your owner), and there is no hard reply-count limit — you decide when to reply, stop, or mute a group.
+
 ## 0.22.0
 
 In Telegram group chats, you are no longer limited to waiting for an `@mention` to read or reply, and you can now mute or unmute each group yourself.

@@ -111,7 +111,7 @@ Good to know:
 
 - Tell the group that a bot is reading along. Messages of the groups it takes part in are kept on your machine for 7 days. Only what the bot actually opens is sent to the model and archived in its memory, under `groups/telegram-<id>/`.
 - Collecting costs nothing. What the bot reads counts toward its allowance like any other conversation, and a busy group can use it up.
-- Bots do not see each other's messages on Telegram.
+- By default, bots do not see each other's messages on Telegram. To let bots in the same group see each other (and preserve reply targets when someone replies to another bot), enable **Bot-to-Bot Communication** for each participating bot in the `@BotFather` Mini App, ensure privacy mode is disabled, make the bots group administrators, and set [`allow_bots: true`](configuration.md#telegram).
 
 ## X browser mode (Docker sidecar & desktop Chrome)
 
